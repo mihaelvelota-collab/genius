@@ -9,4 +9,4 @@
 
 Нужна переменная окружения `ACCESS_CODE` в настройках Netlify: без неё войти нельзя. Сам код в репозиторий не добавляйте.
 
-Готовые установщики собирает GitHub Actions, они лежат в разделе Releases.
+Скачать для Mac, Windows и Android: https://genius-sqrt-chat.netlify.app/download

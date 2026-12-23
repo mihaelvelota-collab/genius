@@ -17,6 +17,10 @@ async function api(path,opt={}){
 const post=body=>({method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
 const say=e=>e instanceof TypeError?'Связь прервалась. Попробуйте ещё раз.':e.message;
 
+// внутри самих приложений ссылка на скачивание не нужна
+const NATIVE=/Electron|; wv\)/.test(navigator.userAgent)||matchMedia('(display-mode:standalone)').matches;
+if(NATIVE)document.querySelector('#lock .dl').remove();
+
 /* вход */
 function lock(){$('main').hidden=true;$('lock').hidden=false;$('view').hidden=true;$('code').focus()}
 function enter(){$('lock').hidden=true;$('main').hidden=false;down();loadApps();hist.forEach(m=>m.job&&watch(m))}
@@ -104,6 +108,7 @@ async function loadApps(){
     return el('button',{type:'button',onclick:()=>showApp(a.id)},i,el('span',{textContent:a.name}));
   }));
   if(!apps.length)$('apps').append(el('p',{textContent:'Здесь появятся ваши приложения. Напишите, например: «Сделай игру в шахматы».'}));
+  if(!NATIVE)$('apps').append(el('a',{className:'dl',href:'/download',textContent:'Скачать для Mac, Windows и Android'}));
 }
 
 /* просмотр */
@@ -195,7 +200,7 @@ if(PC){
   const draw=()=>{menu.replaceChildren(...MODES.map(([n,t,d])=>{const o=el('button',{type:'button',innerHTML:chip(n),onclick:()=>{power=n;try{localStorage.setItem('genius-power',n)}catch{}open(false)}},el('span',{},el('b',{textContent:t}),el('small',{textContent:d})));o.setAttribute('aria-pressed',n===power);return o}),left)};
   const open=async on=>{menu.hidden=!on;b.setAttribute('aria-expanded',on);if(!on)return b.focus();draw();left.textContent='Режим 50: считаю остаток…';
     try{const j=await(await api('/api/power')).json(),m=j.reset?Math.max(1,Math.ceil((j.reset-Date.now())/6e4)):0;
-      left.textContent=`Режим 50: осталось ${j.left.toLocaleString('ru')} из ${j.max.toLocaleString('ru')} токенов`+(m?`, обновится через ${m/60|0} ч ${m%60} мин`:' на 5 часов')}catch(e){left.textContent=say(e)}};
+      const f=n=>n.toLocaleString('ru'),per=j.half/30;left.textContent=`Режим 50. На сообщения: ${f(j.chat)} из ${f(j.half)} токенов, хватит минимум на ${Math.floor(j.chat/Math.floor(per))}. На картинки и приложения: ${f(j.make)} из ${f(j.half)}`+(m?`. Обновится через ${m/60|0} ч ${m%60} мин`:'. Запас на 5 часов')}catch(e){left.textContent=say(e)}};
   b.addEventListener('click',()=>open(menu.hidden));
   addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!b.contains(e.target))menu.hidden=true});
 }

@@ -33,7 +33,7 @@ async function picture(prompt: string, shape: string, mode: Power, icon = false)
     : await make(base);
   const usage = (r as any).usage;
   console.log("image usage", mode, quality, JSON.stringify(usage));
-  if (mode === 50) await spend(usage?.total_tokens ?? 8000);
+  if (mode === 50) await spend("make", usage?.total_tokens ?? 8000);
   const b64 = (r as any).data?.[0]?.b64_json;
   if (!b64) throw new Error("no image");
   const id = crypto.randomUUID();
@@ -42,7 +42,7 @@ async function picture(prompt: string, shape: string, mode: Power, icon = false)
 }
 
 async function code(job: Job, mode: Power) {
-  const m = MODES[mode], room = mode === 50 ? Math.min(60_000, (await budget()).left - 4000) : 32_000;
+  const m = MODES[mode], room = mode === 50 ? Math.min(40_000, (await budget()).make - 5000) : 32_000;
   const stream = await ai().responses.create({
     model: m.app, instructions: APP_RULES + (mode === 50 ? ART : ""), input: `Название: ${job.name}\n\nЗадание:\n${job.prompt}`,
     reasoning: { effort: m.appEffort }, max_output_tokens: Math.max(8000, room), stream: true,
@@ -52,7 +52,7 @@ async function code(job: Job, mode: Power) {
     if (e.type === "response.output_text.delta") out += e.delta;
     if (e.type === "response.completed" || e.type === "response.incomplete" || e.type === "response.failed") {
       console.log("app usage", mode, JSON.stringify(e.response.usage));
-      if (mode === 50) await spend(e.response.usage?.total_tokens ?? out.length / 3);
+      if (mode === 50) await spend("make", e.response.usage?.total_tokens ?? out.length / 3);
     }
     if (e.type === "response.failed" || e.type === "response.incomplete" || e.type === "error") throw new Error(e.type);
   }

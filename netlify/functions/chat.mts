@@ -1,11 +1,11 @@
 import type { Config } from "@netlify/functions";
 import OpenAI from "openai";
-import { authed, fail, LOCKED, MODES, power, short, spend } from "../lib/common.mts";
+import { authed, fail, LOCKED, MODES, PER_MESSAGE, power, short, spend } from "../lib/common.mts";
 
 const INSTRUCTIONS = `Тебя зовут Genius. Ты дружелюбный чат-бот на базе модели GPT от OpenAI.
 Отвечай на языке собеседника, ясно и по делу. Пиши обычным текстом, без Markdown-разметки.
 Ты видишь присланные фото, PDF и текстовые файлы. Видео приходит как несколько кадров без звука: говори об этом, если спрашивают про звук.
-Инструмент create_image рисует новую картинку по описанию (лимит 2 за 10 минут). Изменить присланное фото он не может.
+Инструмент create_image рисует новую картинку по описанию (лимит 2 за 30 минут). Изменить присланное фото он не может.
 Инструмент create_app делает мини-приложение или игру на HTML с названием и иконкой и сам ставит на рабочий стол внутри Genius (лимит 1 за 5 минут). На главный экран самого устройства ты ничего поставить не можешь.
 Вызывай инструмент только когда просят создать картинку или приложение. Перед вызовом напиши одно короткое предложение о том, что делаешь. Не говори, что уже готово: результат появится в чате сам.`;
 
@@ -54,7 +54,7 @@ export default async (req: Request) => {
   if (!process.env.OPENAI_API_KEY) return fail("GPT ещё не подключён к сайту.", 503);
 
   const mode = power(body.power), m = MODES[mode];
-  const poor = mode === 50 ? await short(1000) : null;
+  const poor = mode === 50 ? await short("chat", PER_MESSAGE) : null;
   if (poor) return fail(poor, 429);
 
   try {
@@ -62,7 +62,7 @@ export default async (req: Request) => {
     // если ответ остановили, точного счёта нет: берём оценку по длине текста
     const guess = () => input.reduce((n: number, x: any) => n + (typeof x.content === "string" ? x.content.length / 3
       : x.content.reduce((k: number, c: any) => k + (c.text ? c.text.length / 3 : 1000), 0)), 800) + out / 3;
-    const count = async (n: number) => { if (!counted) { counted = true; await spend(n).catch(console.error); } };
+    const count = async (n: number) => { if (!counted) { counted = true; await spend("chat", Math.min(n, PER_MESSAGE)).catch(console.error); } };
     const stream = await new OpenAI().responses.create({
       model: m.chat, instructions: INSTRUCTIONS + (mode === 50 ? RICH : ""), ...(m.effort ? { reasoning: { effort: m.effort } } : {}), input, tools: TOOLS, parallel_tool_calls: false,
       max_output_tokens: m.chatMax, stream: true,

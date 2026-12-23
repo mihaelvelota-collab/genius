@@ -37,6 +37,7 @@ header button{font-size:15px;color:#bbb;padding:0 8px}header button:hover{color:
 #apps i{display:grid;place-items:center;width:68px;height:68px;border-radius:16px;background:#fff center/cover;color:#000;font:700 30px/1 Arial,sans-serif;box-shadow:0 0 0 1px #444}
 #apps p{grid-column:1/-1;margin:0;text-align:center;color:#aaa;font-size:15px;text-shadow:0 0 8px #000}
 .pic{display:block;width:min(100%,420px);max-height:44vh;object-fit:contain;object-position:left;border-radius:10px;margin-top:8px;cursor:zoom-in}
+.dl{color:#bbb;font-size:15px;text-align:center}#apps .dl{grid-column:1/-1;padding:12px;text-shadow:0 0 8px #000}
 .thumb{display:block;max-width:min(100%,240px);max-height:200px;border-radius:10px;margin:2px 0 6px}
 header>div{display:flex;align-items:center}
 #chip{display:flex;align-items:center;gap:6px}#chip svg{width:36px;height:36px}
@@ -79,7 +80,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 <textarea id="text" rows="1" maxlength="4000" placeholder="Спросите Genius" aria-label="Сообщение"></textarea>
 <button id="go" aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
 </main>
-<form id="lock" hidden><h1>Genius</h1><label for="code">Код доступа</label><input id="code" autocomplete="current-password" autocapitalize="characters" spellcheck="false"><button>Войти</button><p id="wrong" role="alert"></p></form>
+<form id="lock" hidden><h1>Genius</h1><label for="code">Код доступа</label><input id="code" autocomplete="current-password" autocapitalize="characters" spellcheck="false"><button>Войти</button><p id="wrong" role="alert"></p><a class="dl" href="/download">Скачать для Mac, Windows и Android</a></form>
 <div id="view" role="dialog" aria-modal="true" aria-labelledby="title" hidden><div><button id="close" type="button">‹ Назад</button><b id="title"></b><button id="act" type="button"></button></div><div id="body"></div></div>
 <script>
 {

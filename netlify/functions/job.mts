@@ -22,12 +22,12 @@ export default async (req: Request, context: Context) => {
     name: text(b.name, 24), size: text(b.size, 12), icon: text(b.icon, 1500) };
   if (!job.prompt || (kind === "app" && !job.name)) return fail("Не хватает описания.", 400);
 
-  const poor = job.power === 50 ? await short(kind === "app" ? 25_000 : 12_000) : null;
+  const poor = job.power === 50 ? await short("make", kind === "app" ? 25_000 : 12_000) : null;
   if (poor) return fail(poor, 429);
   const wait = await take(kind, job.at);
   if (wait) {
     const m = Math.ceil(wait / 60_000), l = LIMITS[kind];
-    return fail(`Лимит: ${kind === "image" ? `${l.max} картинки за 10 минут` : `${l.max} приложение за 5 минут`}. Подождите ещё ${m} мин.`, 429);
+    return fail(`Лимит: ${kind === "image" ? `${l.max} картинки за 30 минут` : `${l.max} приложение за 5 минут`}. Подождите ещё ${m} мин., а переписываться можно дальше.`, 429);
   }
   try {
     await s.setJSON(`job/${job.id}`, job);

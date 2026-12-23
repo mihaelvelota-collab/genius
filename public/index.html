@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Genius чат</title><meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" href="/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Genius"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#000;color:#fff;font:17px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+main{position:relative;height:100dvh;display:flex;flex-direction:column;pointer-events:none;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+header{display:flex;justify-content:space-between;align-items:center;min-height:44px}
+h1{margin:0;font-size:28px;line-height:1;font-weight:700;letter-spacing:-.02em}
+button{font:inherit;color:#fff;background:none;border:0;cursor:pointer;min-height:44px;pointer-events:auto}
+#new{font-size:15px;color:#bbb;padding:0 4px}#new:hover{color:#fff}
+nav{display:flex;align-items:center;justify-content:center;gap:4px;text-align:center}nav button{width:44px;font-size:26px;color:#bbb}nav button:hover{color:#fff}nav div{width:min(270px,68vw)}#name{display:block;font-size:16px}#formula{display:block;font:italic 15px/1.4 Georgia,"Times New Roman",serif;color:#aaa}
+#log{margin:auto auto 0;width:100%;max-width:720px;max-height:46%;overflow-y:auto;padding:40px 0 20px;pointer-events:auto;scrollbar-width:none;-webkit-mask:linear-gradient(transparent,#000 40px);mask:linear-gradient(transparent,#000 40px)}
+#log:empty,.desk #log{display:none}
+.m{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 14px;width:fit-content;max-width:88%;text-shadow:0 0 6px #000,0 0 14px #000}
+.user{margin-left:auto;background:#fff;color:#000;padding:9px 15px;border-radius:20px 20px 4px 20px;text-shadow:none}
+.bot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;background:#000b;padding:9px 15px 9px 0;border-radius:12px}
+.bot::before{content:"G";font-size:22px;line-height:1.15;font-weight:700}
+.wait span::after{content:"думает…";color:#aaa}
+.err span{color:#ff8a9b}
+form{display:flex;align-items:flex-end;gap:8px;width:100%;max-width:720px;margin:0 auto;background:#0d0d0d;border:1px solid #555;border-radius:28px;padding:5px 5px 5px 20px;pointer-events:auto}
+[hidden]{display:none!important}
+header button{font-size:15px;color:#bbb;padding:0 8px}header button:hover{color:#fff}
+#apps{display:none;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:18px 10px;width:100%;max-width:720px;max-height:46%;margin:auto auto 0;padding:14px 0 22px;overflow-y:auto;pointer-events:auto}
+#log:empty~#apps,.desk #apps{display:grid}
+#apps button{display:grid;justify-items:center;gap:7px;font-size:14px;line-height:1.25;text-shadow:0 0 6px #000,0 0 6px #000}
+#apps span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#apps i{display:grid;place-items:center;width:68px;height:68px;border-radius:16px;background:#fff center/cover;color:#000;font:700 30px/1 Arial,sans-serif;box-shadow:0 0 0 1px #444}
+#apps p{grid-column:1/-1;margin:0;text-align:center;color:#aaa;font-size:15px;text-shadow:0 0 8px #000}
+.pic{display:block;width:min(100%,420px);max-height:44vh;object-fit:contain;object-position:left;border-radius:10px;margin-top:8px;cursor:zoom-in}
+.open{display:block;margin-top:10px;background:#fff;color:#000;border-radius:22px;padding:0 20px}
+.names{display:block;font-size:14px;opacity:.65}
+#tray{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:720px;margin:0 auto;pointer-events:auto}
+#tray:not(:empty){padding-bottom:10px}
+#tray button{font-size:14px;background:#222;border-radius:22px;padding:0 14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tray p{margin:0;color:#ff8a9b;font-size:15px;background:#000}
+#clip{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center;margin-left:-14px}
+#lock{position:fixed;inset:0;margin:auto;width:min(320px,calc(100% - 32px));height:fit-content;display:grid;gap:12px;background:#000d;border-radius:24px;padding:24px}
+#lock input{font:inherit;font-size:20px;letter-spacing:.08em;height:48px;color:#fff;background:#111;border:1px solid #666;border-radius:14px;padding:0 14px}
+#lock button{background:#fff;color:#000;border-radius:24px}#wrong{margin:0;color:#ff8a9b;min-height:1.5em;font-size:15px}
+#view{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#view>div:first-child{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 12px}
+#title{max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#act{justify-self:end}#close{justify-self:start}
+#body{flex:1;display:grid;min-height:0}#body iframe{width:100%;height:100%;border:0;background:#fff}#body img{width:100%;height:100%;object-fit:contain}
+form:focus-within{border-color:#fff}
+textarea{flex:1;font:inherit;color:#fff;background:none;border:0;outline:0;resize:none;height:44px;max-height:150px;padding:9px 0}
+textarea::placeholder{color:#999}
+#go{flex:none;width:44px;height:44px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;padding:0}
+#go svg,#clip svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+/* место под плашку Netlify в правом нижнем углу */
+@media(max-width:1140px){main{padding-bottom:calc(60px + env(safe-area-inset-bottom))}}
+button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+</style></head><body>
+<canvas id="wave" aria-hidden="true"></canvas>
+<main id="main" hidden>
+<header><h1>Genius</h1><div><button id="desk" type="button">Рабочий стол</button><button id="new" type="button" hidden>Новый чат</button></div></header>
+<nav aria-label="Формула"><button id="back" type="button" aria-label="Предыдущая формула">‹</button><div><span id="name"></span><span id="formula"></span></div><button id="fwd" type="button" aria-label="Следующая формула">›</button></nav>
+<div id="log" role="log" aria-label="Переписка"></div>
+<section id="apps" aria-label="Рабочий стол"></section>
+<div id="tray"></div>
+<form id="form"><button id="clip" type="button" aria-label="Прикрепить файл"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><input id="file" type="file" multiple hidden>
+<textarea id="text" rows="1" maxlength="4000" placeholder="Спросите Genius" aria-label="Сообщение"></textarea>
+<button id="go" aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
+</main>
+<form id="lock" hidden><h1>Genius</h1><label for="code">Код доступа</label><input id="code" autocomplete="current-password" autocapitalize="characters" spellcheck="false"><button>Войти</button><p id="wrong" role="alert"></p></form>
+<div id="view" role="dialog" aria-modal="true" aria-labelledby="title" hidden><div><button id="close" type="button">‹ Назад</button><b id="title"></b><button id="act" type="button"></button></div><div id="body"></div></div>
+<script>
+{
+const $=i=>document.getElementById(i);
+/* 3D-модель: каждая формула превращает (u, v) от 0 до 1 и время t в точку [x, y, z] */
+const cv=$('wave'),g=cv.getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)');
+const {sin,cos,PI,hypot,min,max}=Math,TAU=PI*2,NU=108,NV=36,N=(NU+1)*(NV+1);
+// труба радиуса r вокруг кривой c(a)
+const tube=(c,a,b,r)=>{
+  const p=c(a),n=c(a+.01);let T=[n[0]-p[0],n[1]-p[1],n[2]-p[2]],l=hypot(...T);T=T.map(k=>k/l);
+  const h=hypot(T[0],T[1])||1e-6,A=[-T[1]/h,T[0]/h,0],B=[-T[2]*A[1],T[2]*A[0],T[0]*A[1]-T[1]*A[0]];
+  return p.map((k,i)=>k+r*(A[i]*cos(b)+B[i]*sin(b)));
+};
+// контур символа π, точки равномерно по длине
+const PI_LINE=(()=>{
+  const q=[600,55,700,54,800,54,900,55,985,54,998,72,982,138,960,156,850,157,822,180,800,250,765,370,737,490,750,530,785,546,835,520,885,463,897,482,860,560,800,625,710,657,650,620,630,560,645,450,690,330,735,210,755,165,735,153,685,156,630,154,605,180,590,240,545,390,490,530,420,635,355,667,300,640,288,590,320,540,390,500,440,400,490,270,540,170,520,155,430,175,355,231,350,215,410,135,500,75];
+  const n=q.length/2,at=i=>{i=(i+n)%n;return[(q[i*2]-640)/215,(360-q[i*2+1])/215]},pts=[];
+  for(let i=0;i<n;i++)for(let k=0;k<20;k++){const f=k/20,[a,b,c,d]=[-1,0,1,2].map(o=>at(i+o));
+    pts.push([0,1].map(m=>.5*(2*b[m]+(c[m]-a[m])*f+(2*a[m]-5*b[m]+4*c[m]-d[m])*f*f+(3*b[m]-a[m]-3*c[m]+d[m])*f*f*f)))}
+  pts.push(pts[0]);const L=[0];for(let i=1;i<pts.length;i++)L.push(L[i-1]+hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+  return Array.from({length:NU+1},(_,i)=>{const d=i/NU*L.at(-1);let k=L.findIndex(x=>x>=d-1e-9);return pts[max(0,k)]});
+})();
+const LORENZ=(()=>{let x=1,y=1,z=20;const a=[];for(let i=0;i<=(NV+1)*NU+500;i++){const h=.007,X=10*(y-x),Y=x*(28-z)-y,Z=x*y-z*8/3;x+=X*h;y+=Y*h;z+=Z*h;if(i>=500)a.push([x/15,(z-25)/15,y/18])}return a})();
+// четвёртое поле 1: одна длинная линия, без поперечной сетки
+const FORMS=[
+ ['Волна','y = sin(x − t) · cos z',(u,v,t)=>{const x=(u-.5)*4,z=(v-.5)*2.8;return[x,.36*sin(x*3-t)*cos(z*2.7+t*.3),z]}],
+ ['Рябь','z = sin(r − t),  r = √(x² + y²)',(u,v,t)=>{const x=(u-.5)*3,z=(v-.5)*3,r=hypot(x,z);return[x,.36*sin(r*7-t*2)/(1+r*.35),z]}],
+ ['Число π','π = 3,14159…',(u,v)=>{const p=PI_LINE[Math.round(u*NU)];return[p[0],p[1],(v-.5)*.55]}],
+ ['Тождество Эйлера','e^(iπ) + 1 = 0',(u,v,t)=>{const s=(v*NV+u)/(NV+1),a=s*TAU*5+t*.5,b=s*TAU*110,q=.95+.2*cos(b);return[q*cos(a),(s-.5)*2.5+.2*sin(b),q*sin(a)]},1],
+ ['След числа π','z = e^(iθ) + e^(iπθ)',(u,v,t,age)=>{const a=(v*NV+u)/(NV+1)*TAU*30*min(1,age/8);return[(cos(a)+cos(PI*a))*.72,(sin(a)+sin(PI*a))*.72,.45*sin((PI-1)*a)]},1],
+ ['Колокол Гаусса','z = e^(−x² − y²)',(u,v,t)=>{const x=(u-.5)*3,z=(v-.5)*3;return[x,(1.5+.25*sin(t))*Math.exp(-(x*x+z*z)*2.2)-.55,z]}],
+ ['Аттрактор Лоренца','x′ = σ(y − x),  y′ = x(ρ − z) − y',(u,v)=>LORENZ[Math.round((v*NV+u)*NU)],1],
+ ['Тор','x = (R + r · cos v) · cos u',(u,v,t)=>{const a=u*TAU,b=v*TAU,r=.5+.05*sin(a*5+t*2),q=1.15+r*cos(b);return[q*cos(a),r*sin(b),q*sin(a)]}],
+ ['Лента Мёбиуса','x = (1 + v · cos(u/2)) · cos u',(u,v,t)=>{const a=u*TAU,w=(v-.5)*1.15,h=a/2+t*.4,q=1.2+w*cos(h);return[q*cos(a),w*sin(h),q*sin(a)]}],
+ ['Гармоника','r = 1 + a · sin 4θ · cos 5φ',(u,v,t)=>{const a=u*TAU,b=v*PI,r=1.08+.28*sin(t)*sin(b)**4*cos(a*5)+.14*cos(b*6+t);return[r*sin(b)*cos(a),r*cos(b),r*sin(b)*sin(a)]}],
+ ['Трилистник','x = sin u + 2 · sin 2u',(u,v,t)=>{
+   const a=u*TAU;return tube(a=>[sin(a)+2*sin(2*a),cos(a)-2*cos(2*a),-sin(3*a)],a,v*TAU,.5+.08*sin(a*6-t*3)).map(k=>k*.41)}],
+ ['Геликоид','x = v · cos u,  y = u',(u,v,t)=>{const a=(u-.5)*TAU*1.5,w=(v-.5)*2;return[w*cos(a+t*.5),a*.23,w*sin(a+t*.5)]}],
+ ['Бутылка Клейна','x = (2 + cos(u/2) · sin v) · cos u',(u,v)=>{const a=u*TAU,b=v*TAU,q=2+cos(a/2)*sin(b)-sin(a/2)*sin(2*b);return[q*cos(a)*.56,(sin(a/2)*sin(b)+cos(a/2)*sin(2*b))*.62,q*sin(a)*.56]}],
+ ['Фигура Лиссажу','x = cos 3θ,  y = cos 2θ,  z = cos 7θ',(u,v)=>tube(a=>[1.35*cos(3*a+.7),1.15*cos(2*a+.2),.8*cos(7*a)],u*TAU,v*TAU,.09)],
+ ['Раковина','r = e^(kθ)',(u,v,t)=>{const a=u*TAU*3.5,k=Math.exp((u-1)*2.6),b=v*TAU,w=k*(.95+.5*cos(b));return[w*cos(a+t*.3),.95-k*1.75+k*.5*sin(b),w*sin(a+t*.3)]}],
+ ['Поверхность Эннепера','x = u − u³/3 + u · v²',(u,v)=>{const r=u*1.55,a=v*TAU,x=r*cos(a),y=r*sin(a);return[(x-x*x*x/3+x*y*y)*.55,(x*x-y*y)*.5,(y-y*y*y/3+y*x*x)*.55]}],
+ ['Сердце','x = 16 · sin³ t',(u,v,t)=>{const a=u*TAU,b=v*PI,k=(1+.05*sin(t*4))*.085*sin(b);return[16*sin(a)**3*k,(13*cos(a)-5*cos(2*a)-2*cos(3*a)-cos(4*a))*k+.1,.6*cos(b)]}],
+ ['Седло','y = x² − z²',(u,v,t)=>{const x=(u-.5)*2.7,z=(v-.5)*2.7;return[x,(x*x-z*z)*.42*cos(t*.5),z]}],
+];
+// размер отдельных фигур и те, что должны дольше смотреть на зрителя
+const FIT={'Число π':.78,'Тождество Эйлера':.8,'След числа π':.86,'Аттрактор Лоренца':.72,'Фигура Лиссажу':.8,'Раковина':.88},FACE=['Число π','Сердце','След числа π'];
+for(const m of FORMS){const k=FIT[m[0]],f=m[2];if(k)m[2]=(...a)=>f(...a).map(x=>x*k)}
+const P=new Float32Array(N*3),B=5;
+let W,H,energy=0,time=0,last=0,cur=0,prev=0,mix=1,next=9,rx=.5,ry=.4,vx=0,vy=.35,age=0,cyN=.45,drag=null;
+function draw(){
+  g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,W,H);
+  const e=mix*mix*(3-2*mix),f=FORMS[cur][2],o=FORMS[prev][2],a=cos(ry),b=sin(ry),c=cos(rx),d=sin(rx);
+  const S=min(W*.235,H*.2)*(1+energy*.06),net=(FORMS[prev][3]?0:1)*(1-e)+(FORMS[cur][3]?0:1)*e,X=W/2,Y=H*cyN;
+  for(let j=0,k=0;j<=NV;j++)for(let i=0;i<=NU;i++,k+=3){
+    let q=f(i/NU,j/NV,time,age);
+    if(e<1){const p=o(i/NU,j/NV,time,99);q=[p[0]+(q[0]-p[0])*e,p[1]+(q[1]-p[1])*e,p[2]+(q[2]-p[2])*e]}
+    const x=q[0]*a+q[2]*b,z=q[2]*a-q[0]*b,y=q[1]*c-z*d,w=q[1]*d+z*c,s=6/(6-w);
+    P[k]=X+x*s*S;P[k+1]=Y-y*s*S;P[k+2]=w;
+  }
+  // ближние линии ярче и толще, дальние тусклее: так читается объём
+  const set=()=>Array.from({length:B},()=>new Path2D()),R=(NU+1)*3;
+  const seg=(to,p,q)=>{const l=to[max(0,min(B-1,((P[p+2]+P[q+2])/2+1.7)/3.4*B|0))];l.moveTo(P[p],P[p+1]);l.lineTo(P[q],P[q+1])};
+  const show=(set,k)=>set.forEach((l,i)=>{const n=i/(B-1);g.globalAlpha=(.2+.75*n)*k;g.lineWidth=.6+.8*n;g.stroke(l)});
+  const rows=set(),odd=set(),cross=set();
+  for(let j=0;j<=NV;j+=net<1?1:2)for(let i=0;i<NU;i++){const p=j*R+i*3;seg(j%2?odd:rows,p,p+3)}
+  if(net>0)for(let i=0;i<=NU;i+=3)for(let j=0;j<NV;j++){const p=j*R+i*3;seg(cross,p,p+R)}
+  g.strokeStyle='#fff';g.lineCap='round';
+  const thin=.62+.38*net;show(rows,thin);show(odd,thin*(1-net));show(cross,net);
+}
+function pick(n,wait=9){
+  prev=cur;cur=(n+FORMS.length)%FORMS.length;mix=still.matches?1:0;age=still.matches?99:0;next=wait+(FORMS[cur][1].includes('πθ')?4:0);
+  $('name').textContent=FORMS[cur][0];$('formula').textContent=FORMS[cur][1];if(still.matches)draw();
+}
+function size(){const r=min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*r;cv.height=H*r;g.setTransform(r,0,0,r,0,0);draw()}
+function frame(t){
+  const dt=min((t-last)/1000,.05);last=t;
+  energy+=((window.busy?1:0)-energy)*dt*2.5;time+=dt*(1+energy*2);mix=min(1,mix+dt/1.8);age+=dt;
+  cyN+=((document.body.dataset.chat?.38:.5)-cyN)*dt*3;
+  if(!drag){
+    vy+=((FACE.includes(FORMS[cur][0])?.22+1.8*sin(ry)**2:.35)+energy*.9-vy)*dt*(FACE.includes(FORMS[cur][0])?4:1.2);vx+=(-vx)*dt*1.5;
+    ry+=vy*dt;rx+=vx*dt+(.5+.25*sin(time*.23)-rx)*dt*.35;
+    if((next-=dt)<0)pick(cur+1);
+  }
+  draw();if(!still.matches)requestAnimationFrame(frame);
+}
+cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,e.timeStamp];vx=vy=0;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{
+  if(!drag)return;const x=(e.clientX-drag[0])*.008,y=(e.clientY-drag[1])*.008,s=max(8,e.timeStamp-drag[2])/1000;
+  ry+=x;rx+=y;vy=max(-6,min(6,x/s));vx=max(-6,min(6,y/s));drag=[e.clientX,e.clientY,e.timeStamp];if(still.matches)draw();
+});
+for(const n of['pointerup','pointercancel'])cv.addEventListener(n,e=>{if(drag&&e.timeStamp-drag[2]>80)vx=vy=0;drag=null});
+$('back').addEventListener('click',()=>pick(cur-1,25));$('fwd').addEventListener('click',()=>pick(cur+1,25));
+addEventListener('resize',size);
+still.addEventListener('change',()=>requestAnimationFrame(frame));
+
+pick(0);size();requestAnimationFrame(frame);
+}
+</script>
+<script src="/chat.js"></script></body></html>

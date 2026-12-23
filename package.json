@@ -1,0 +1,1 @@
+{"name":"sqrt-chat","private":true,"type":"module","dependencies":{"@netlify/blobs":"^11.1.15","openai":"^6.0.0"},"devDependencies":{"@netlify/functions":"^5.0.0","@types/node":"^26.6.12"}}

@@ -1,0 +1,22 @@
+{
+  "name": "genius-desktop",
+  "productName": "Genius",
+  "version": "1.0.0",
+  "description": "Genius: чат с GPT и вращающимися 3D-формулами",
+  "author": "Genius",
+  "private": true,
+  "main": "main.js",
+  "scripts": { "start": "electron .", "dist": "electron-builder --publish never" },
+  "devDependencies": { "electron": "^38.0.0", "electron-builder": "^26.0.0" },
+  "build": {
+    "appId": "app.netlify.genius-sqrt-chat",
+    "files": ["main.js", "offline.html"],
+    "directories": { "buildResources": "." },
+    "icon": "icon.png",
+    "artifactName": "Genius-${os}.${ext}",
+    "mac": { "target": [{ "target": "dmg", "arch": ["universal"] }], "category": "public.app-category.productivity", "identity": "-", "hardenedRuntime": false },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
+    "publish": null,
+    "nsis": { "oneClick": true, "shortcutName": "Genius" }
+  }
+}

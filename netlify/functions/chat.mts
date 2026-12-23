@@ -1,14 +1,16 @@
 import type { Config } from "@netlify/functions";
 import OpenAI from "openai";
-import { authed, fail, LOCKED } from "../lib/common.mts";
+import { authed, fail, LOCKED, MODES, power, short, spend } from "../lib/common.mts";
 
-const MODEL = "gpt-6-luna";
 const INSTRUCTIONS = `Тебя зовут Genius. Ты дружелюбный чат-бот на базе модели GPT от OpenAI.
 Отвечай на языке собеседника, ясно и по делу. Пиши обычным текстом, без Markdown-разметки.
 Ты видишь присланные фото, PDF и текстовые файлы. Видео приходит как несколько кадров без звука: говори об этом, если спрашивают про звук.
 Инструмент create_image рисует новую картинку по описанию (лимит 2 за 10 минут). Изменить присланное фото он не может.
 Инструмент create_app делает мини-приложение или игру на HTML с названием и иконкой и сам ставит на рабочий стол внутри Genius (лимит 1 за 5 минут). На главный экран самого устройства ты ничего поставить не можешь.
 Вызывай инструмент только когда просят создать картинку или приложение. Перед вызовом напиши одно короткое предложение о том, что делаешь. Не говори, что уже готово: результат появится в чате сам.`;
+
+const RICH = `
+Сейчас включён режим 50, самый сильный. Думай глубже. Для create_image и create_app пиши очень подробное описание: художественный замысел, композиция, свет, материалы, палитра, детали, движение. Не выдумывай того, что противоречит просьбе.`;
 
 const tool = (name: string, description: string, properties: Record<string, object>) => ({
   type: "function" as const, name, description, strict: true,
@@ -51,10 +53,19 @@ export default async (req: Request) => {
   if (!input.length || input.includes(null) || input.at(-1).role !== "user") return fail("Некорректное сообщение.", 400);
   if (!process.env.OPENAI_API_KEY) return fail("GPT ещё не подключён к сайту.", 503);
 
+  const mode = power(body.power), m = MODES[mode];
+  const poor = mode === 50 ? await short(1000) : null;
+  if (poor) return fail(poor, 429);
+
   try {
+    let out = 0, counted = mode !== 50;
+    // если ответ остановили, точного счёта нет: берём оценку по длине текста
+    const guess = () => input.reduce((n: number, x: any) => n + (typeof x.content === "string" ? x.content.length / 3
+      : x.content.reduce((k: number, c: any) => k + (c.text ? c.text.length / 3 : 1000), 0)), 800) + out / 3;
+    const count = async (n: number) => { if (!counted) { counted = true; await spend(n).catch(console.error); } };
     const stream = await new OpenAI().responses.create({
-      model: MODEL, instructions: INSTRUCTIONS, input, tools: TOOLS, parallel_tool_calls: false,
-      max_output_tokens: 4000, stream: true,
+      model: m.chat, instructions: INSTRUCTIONS + (mode === 50 ? RICH : ""), ...(m.effort ? { reasoning: { effort: m.effort } } : {}), input, tools: TOOLS, parallel_tool_calls: false,
+      max_output_tokens: m.chatMax, stream: true,
     });
     const enc = new TextEncoder();
     return new Response(
@@ -63,7 +74,8 @@ export default async (req: Request) => {
           const send = (o: object) => c.enqueue(enc.encode(JSON.stringify(o) + "\n"));
           try {
             for await (const e of stream) {
-              if (e.type === "response.output_text.delta") send({ text: e.delta });
+              if (e.type === "response.output_text.delta") { out += e.delta.length; send({ text: e.delta }); }
+              if ((e.type === "response.completed" || e.type === "response.incomplete") && e.response.usage) await count(e.response.usage.total_tokens);
               if (e.type === "response.output_item.done" && e.item.type === "function_call")
                 send({ tool: e.item.name, args: JSON.parse(e.item.arguments) });
               if (e.type === "response.failed" || e.type === "error") throw new Error("generation failed");
@@ -72,9 +84,10 @@ export default async (req: Request) => {
             console.error(err);
             try { send({ error: "Ответ прервался. Попробуйте ещё раз." }); } catch {}
           }
+          await count(guess());
           try { c.close(); } catch {}
         },
-        cancel() { stream.controller.abort(); },
+        async cancel() { stream.controller.abort(); await count(guess()); },
       }),
       { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" } },
     );

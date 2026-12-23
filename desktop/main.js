@@ -1,4 +1,5 @@
 const { app, BrowserWindow, Menu, session, shell } = require("electron");
+const path = require("node:path");
 const SITE = "https://genius-sqrt-chat.netlify.app";
 const web = (u) => /^https:\/\//.test(u);
 let win;
@@ -6,7 +7,7 @@ let win;
 function open() {
   win = new BrowserWindow({
     width: 1200, height: 820, minWidth: 380, minHeight: 560,
-    backgroundColor: "#000000", title: "Genius", autoHideMenuBar: true,
+    backgroundColor: "#000000", title: "Genius", icon: path.join(__dirname, "window.png"), autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.loadURL(SITE);
@@ -23,6 +24,7 @@ function open() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => { if (win?.isMinimized()) win.restore(); win?.focus(); });
+  app.setAppUserModelId("app.netlify.genius-sqrt-chat"); // значок и закрепление на панели задач Windows
   app.whenReady().then(() => {
     session.defaultSession.setPermissionRequestHandler((_w, permission, done) => done(permission === "pointerLock" || permission === "fullscreen"));
     if (process.platform !== "darwin") Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: "editMenu" }, { role: "viewMenu" }]));

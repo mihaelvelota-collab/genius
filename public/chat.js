@@ -29,6 +29,7 @@ function layout(){const on=log.children.length>0;$('new').hidden=!on;on?root.dat
 function paint(m){
   const box=el('span'),near=log.scrollHeight-log.scrollTop-log.clientHeight<80;
   if(m.names?.length)box.append(el('span',{className:'names',textContent:m.names.join(', ')}));
+  for(const t of m.thumbs||[])box.append(el('img',{className:'thumb',src:t,alt:'Ваше фото',onload:()=>near&&down()}));
   box.append(m.content);
   if(m.img){const i=el('img',{className:'pic',src:'/api/img/'+m.img,alt:'Картинка от Genius',onload:()=>near&&down()});i.onclick=()=>showImage(m.img);box.append(i)}
   if(m.app)box.append(el('button',{className:'open',type:'button',textContent:'Открыть',onclick:()=>showApp(m.app)}));
@@ -54,11 +55,11 @@ function outgoing(){
 async function ask(q,sent){
   const mine=ctl=new AbortController();
   root.classList.remove('desk');
-  const me=add({role:'user',content:q,names:sent.map(f=>f.name),files:sent.flatMap(f=>f.parts)}),messages=outgoing();
+  const me=add({role:'user',content:q,names:sent.map(f=>f.name),thumbs:sent.map(f=>f.thumb).filter(Boolean),files:sent.flatMap(f=>f.parts)}),messages=outgoing();
   const bot=add({role:'assistant',content:'',wait:true});state(true);save();
   let fail='',tool=null;
   try{
-    const r=await api('/api/chat',{...post({messages}),signal:mine.signal}),rd=r.body.getReader(),dec=new TextDecoder();
+    const r=await api('/api/chat',{...post({messages,power}),signal:mine.signal}),rd=r.body.getReader(),dec=new TextDecoder();
     let buf='';
     for(;;){const{done,value}=await rd.read();if(done)break;
       buf+=dec.decode(value,{stream:true});const rows=buf.split('\n');buf=rows.pop();
@@ -81,7 +82,7 @@ async function ask(q,sent){
 async function start(m,{tool,args}){
   const kind=tool==='create_app'?'app':'image';
   if(!m.content)m.content=kind==='app'?`Делаю «${args.name}».`:'Рисую картинку.';
-  try{const r=await api('/api/job',post({kind,...args}));m.job={id:(await r.json()).id,kind,name:args.name};watch(m)}
+  try{const r=await api('/api/job',post({kind,...args,power}));m.job={id:(await r.json()).id,kind,name:args.name};watch(m)}
   catch(e){m.content=say(e);m.err=true}
 }
 async function watch(m){
@@ -110,7 +111,9 @@ let back=null;
 function view(title,node,label,act){back=document.activeElement;$('title').textContent=title;$('body').replaceChildren(node);$('act').textContent=label;$('act').onclick=act;$('view').hidden=false;$('close').focus()}
 function hide(){$('view').hidden=true;$('body').replaceChildren();back?.focus?.()}
 $('close').addEventListener('click',hide);
-addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('view').hidden)hide()});
+addEventListener('keydown',e=>{if(e.key==='Escape')window.geniusBack()});
+// кнопка «Назад» в приложении для Android: закрывает окно или меню и сообщает, было ли что закрывать
+window.geniusBack=()=>{if(!$('view').hidden)return hide(),true;if($('modes')&&!$('modes').hidden)return $('modes').hidden=true;if(root.classList.contains('desk'))return $('desk').click(),true;return false};
 function showImage(id){view('Картинка',el('img',{src:'/api/img/'+id,alt:'Картинка от Genius'}),'Сохранить',()=>el('a',{href:'/api/img/'+id,download:'genius.jpg'}).click())}
 async function showApp(id){
   const a=apps.find(a=>a.id===id);let sure=false;
@@ -156,6 +159,8 @@ async function attach(list){
   for(const f of list){
     if(files.length>=4){msg='Можно до 4 файлов за раз.';break}
     try{const one={name:f.name||'Фото',parts:await read(f)};
+      const pic=one.parts.find(p=>p.type==='image');if(pic){const i=await new Promise((ok,no)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=no;i.src=pic.data});one.thumb=shrink(i,i.width,i.height,320,.7).data}
+
       if(weight([...files,one])>4.6e6)msg=`${one.name}: вместе файлы слишком большие.`;else files.push(one)}
     catch(e){msg=`${f.name}: ${/[а-я]/i.test(e.message)?e.message:'не удалось прочитать'}.`}
   }
@@ -169,10 +174,31 @@ addEventListener('drop',e=>{e.preventDefault();if(!$('main').hidden)attach([...e
 
 $('form').addEventListener('submit',e=>{e.preventDefault();if(window.busy)return ctl?.abort();if(reading)return;
   const q=text.value.trim()||(files.length?'Что здесь?':'');if(!q)return;const sent=files;files=[];tray();text.value='';fit();ask(q,sent)});
+addEventListener('resize',down);
 text.addEventListener('input',fit);
 text.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!window.busy)$('form').requestSubmit()}});
 $('new').addEventListener('click',()=>{const c=ctl;ctl=null;c?.abort();hist=[];save();log.textContent='';root.classList.remove('desk');state(false);layout();text.focus()});
 $('desk').addEventListener('click',()=>{root.classList.toggle('desk');layout()});
+
+/* режимы Chip, только на компьютере */
+const chip=n=>{const p=[];for(let i=0;i<5;i++){const a=17.5+i*5.8;for(const[x,y,w,h]of[[a,2,3,8],[a,50,3,8],[2,a,8,3],[50,a,8,3]])p.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx=".6" fill="#f2f0ee"/>`)}
+  return `<svg viewBox="0 0 60 60" aria-hidden="true">${p.join('')}<rect x="10.5" y="10.5" width="39" height="39" rx="4.5" fill="#444749" stroke="#6a6d70"/><rect x="14.5" y="14.5" width="31" height="31" rx="1.5" fill="#484b4e" stroke="#37393b"/><path d="M39 16h5v5z" fill="#a4d02a"/>${n?`<text x="30" y="37" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="${n>9?17:20}" fill="#dedbd8">${n}</text>`:''}</svg>`};
+const PC=!/Android|iPhone|iPad|iPod/.test(navigator.userAgent)&&!(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+const MODES=[[1,'Быстрый','Простые ответы и картинки, почти не тратит кредиты'],[25,'Обычный','Хорошие ответы, картинки и приложения'],[50,'Максимум','Самые красивые картинки, игры и сайты']];
+let power=25;
+if(PC){
+  try{const p=+localStorage.getItem('genius-power');if(MODES.some(m=>m[0]===p))power=p}catch{}
+  const b=el('button',{id:'chip',type:'button',innerHTML:chip()+'<span>Chip</span>'}),menu=el('div',{id:'modes',hidden:true});
+  b.setAttribute('aria-expanded','false');menu.setAttribute('role','group');menu.setAttribute('aria-label','Режим Chip');
+  $('desk').before(b);$('main').append(menu);
+  const left=el('p',{id:'left'});
+  const draw=()=>{menu.replaceChildren(...MODES.map(([n,t,d])=>{const o=el('button',{type:'button',innerHTML:chip(n),onclick:()=>{power=n;try{localStorage.setItem('genius-power',n)}catch{}open(false)}},el('span',{},el('b',{textContent:t}),el('small',{textContent:d})));o.setAttribute('aria-pressed',n===power);return o}),left)};
+  const open=async on=>{menu.hidden=!on;b.setAttribute('aria-expanded',on);if(!on)return b.focus();draw();left.textContent='Режим 50: считаю остаток…';
+    try{const j=await(await api('/api/power')).json(),m=j.reset?Math.max(1,Math.ceil((j.reset-Date.now())/6e4)):0;
+      left.textContent=`Режим 50: осталось ${j.left.toLocaleString('ru')} из ${j.max.toLocaleString('ru')} токенов`+(m?`, обновится через ${m/60|0} ч ${m%60} мин`:' на 5 часов')}catch(e){left.textContent=say(e)}};
+  b.addEventListener('click',()=>open(menu.hidden));
+  addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!b.contains(e.target))menu.hidden=true});
+}
 
 hist=hist.filter(m=>m.content||m.job);
 hist.forEach(m=>{delete m.wait;paint(m)});layout();

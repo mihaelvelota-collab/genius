@@ -1,5 +1,5 @@
 import type { Config, Context } from "@netlify/functions";
-import { authed, fail, ID, type Job, LIMITS, LOCKED, release, store, take } from "../lib/common.mts";
+import { authed, fail, ID, type Job, LIMITS, LOCKED, power, release, short, store, take } from "../lib/common.mts";
 
 const text = (s: unknown, max: number) => (typeof s === "string" ? s.trim().slice(0, max) : "");
 
@@ -18,10 +18,12 @@ export default async (req: Request, context: Context) => {
   const b = await req.json().catch(() => null);
   const kind = b?.kind;
   if (kind !== "image" && kind !== "app") return fail("Неизвестная задача.", 400);
-  const job: Job = { id: crypto.randomUUID(), kind, at: Date.now(), status: "work", prompt: text(b.prompt, 6000),
+  const job: Job = { id: crypto.randomUUID(), kind, at: Date.now(), status: "work", power: power(b.power), prompt: text(b.prompt, 6000),
     name: text(b.name, 24), size: text(b.size, 12), icon: text(b.icon, 1500) };
   if (!job.prompt || (kind === "app" && !job.name)) return fail("Не хватает описания.", 400);
 
+  const poor = job.power === 50 ? await short(kind === "app" ? 25_000 : 12_000) : null;
+  if (poor) return fail(poor, 429);
   const wait = await take(kind, job.at);
   if (wait) {
     const m = Math.ceil(wait / 60_000), l = LIMITS[kind];

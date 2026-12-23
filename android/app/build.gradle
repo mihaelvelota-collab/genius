@@ -1,0 +1,14 @@
+plugins { id "com.android.application" }
+android {
+    namespace "app.genius"
+    compileSdk 35
+    defaultConfig { applicationId "app.netlify.genius"; minSdk 26; targetSdk 34; versionCode 1; versionName "1.0" }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("GENIUS_KEYSTORE") ?: "missing.jks")
+            storePassword System.getenv("GENIUS_KEY_PASSWORD"); keyAlias "genius"; keyPassword System.getenv("GENIUS_KEY_PASSWORD")
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
+}

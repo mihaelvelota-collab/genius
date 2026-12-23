@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, flag: --mac, file: desktop/dist/*.dmg }
+          - { os: macos-15-intel, flag: --mac, file: desktop/dist/*.dmg }
           - { os: windows-latest, flag: --win, file: desktop/dist/*.exe }
     runs-on: ${{ matrix.os }}
     defaults: { run: { working-directory: desktop } }
@@ -25,11 +25,10 @@ jobs:
         env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
       - uses: actions/upload-artifact@v4
         with: { name: "${{ matrix.os }}", path: "${{ matrix.file }}", if-no-files-found: error }
-  release:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { path: out, merge-multiple: true }
-      - run: gh release create "desktop-${{ github.run_number }}" out/* --repo "$GITHUB_REPOSITORY" --title "Genius для Mac и Windows" --notes "Mac — Genius-mac.dmg, Windows — Genius-win.exe. Приложение не подписано, поэтому при первом запуске система покажет предупреждение."
-        env: { GH_TOKEN: "${{ github.token }}" }
+      # каждая система публикует свой файл сразу, не дожидаясь другой
+      - name: Publish
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}", TAG: "desktop-${{ github.run_number }}" }
+        run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Genius для Mac и Windows" --notes "Mac — Genius-mac.dmg, Windows — Genius-win.exe. Приложение не подписано, поэтому при первом запуске система покажет предупреждение." || gh release view "$TAG" --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" dist/Genius-* --repo "$GITHUB_REPOSITORY" --clobber

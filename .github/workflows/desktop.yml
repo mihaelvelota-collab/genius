@@ -24,7 +24,7 @@ jobs:
       - run: npx electron test.js
       - run: npm run dist -- ${{ matrix.flag }}
         env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
-      - run: ls dist/*/resources/site/version.json dist/*/*.app/Contents/Resources/site/version.json 2>/dev/null | grep version.json
+      - run: find dist -path "*site/version.json" | grep version.json
         shell: bash
       - uses: actions/upload-artifact@v4
         with: { name: "${{ matrix.os }}", path: "${{ matrix.file }}", if-no-files-found: error }

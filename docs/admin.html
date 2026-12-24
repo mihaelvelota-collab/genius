@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Genius: администрация</title><meta name="robots" content="noindex"><meta name="theme-color" content="#000000"><link rel="icon" type="image/png" href="icon-192.png">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:#000;color:#fff;font:17px/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif;padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 90px max(18px,env(safe-area-inset-left))}
+header,main{max-width:1080px;margin:0 auto}header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;margin-bottom:22px}h1{font-size:28px;letter-spacing:-.02em;margin:0 auto 0 0}h2{font-size:20px;margin:0 0 10px}
+button,.a{font:inherit;color:#fff;background:none;border:0;min-height:44px;cursor:pointer;padding:0}.a{display:inline-flex;align-items:center;color:#ccc;text-decoration:underline;text-underline-offset:3px}
+input{font:inherit;color:#fff;background:#0b0b0b;border:1px solid #666;border-radius:12px;height:48px;padding:0 14px;width:100%}label{display:block;font-size:15px;color:#ccc;margin:0 0 6px}
+.main{background:#fff;color:#000;border-radius:24px;padding:0 24px;font-weight:700}button:disabled{opacity:.5;cursor:default}
+:is(button,a,input):focus-visible{outline:2px solid #fff;outline-offset:2px}
+#gate{width:min(360px,100%);margin:12vh auto 0;display:grid;gap:14px}#gate h2{font-size:28px;letter-spacing:-.02em;margin:0}#bad{margin:0;min-height:1.5em;color:#ff8a9b;font-size:15px}
+.cols{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:44px;align-items:start}
+.sum{margin:0 0 14px;color:#bbb}
+#people{margin-top:8px}.p{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:12px 0;border-top:1px solid #2e2e2e}
+.p i{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;color:#000;font:700 19px/1 Arial,sans-serif}.p b{display:block;overflow-wrap:anywhere}.p small,.h small{display:block;font-size:14px;color:#999}
+.n{color:#ffd76a;font-weight:700;font-size:19px;white-space:nowrap}.acts{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px}.acts button{border:1px solid #555;border-radius:22px;padding:0 16px;font-size:15px}.acts button:hover{background:#1e1e1e}
+.acts form{display:flex;gap:8px;flex:1 1 230px}.acts input{height:44px;width:118px}
+.h{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #2e2e2e}.h>span{white-space:nowrap;font-weight:700}.plus{color:#5fd38a}.minus{color:#ff8a9b}
+#say{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);max-width:calc(100% - 36px);background:#fff;color:#000;border-radius:22px;padding:10px 20px}#say:empty{display:none}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<form id="gate" hidden><h2>Администрация</h2><div><label for="login">Имя</label><input id="login" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" required></div><div><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="200" required></div><p id="bad" role="alert"></p><button class="main">Войти</button><a class="a" href="./">В Genius</a></form>
+<div id="app" hidden><header><h1>Администрация</h1><a class="a" href="./">В Genius</a><button class="a" id="again" type="button">Обновить</button></header>
+<main class="cols"><section><h2>Люди</h2><p class="sum" id="sum"></p><label for="q">Найти по имени</label><input id="q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false"><div id="people"></div></section>
+<section><h2>История</h2><div id="log"></div></section></main></div><div id="say" role="status"></div>
+<script>
+const $=i=>document.getElementById(i),API=/(^|\.)netlify\.app$|^localhost$/.test(location.hostname)?'':'https://genius-sqrt-chat.netlify.app';
+const COLORS=['#ffffff','#ff7a6b','#ffb347','#f4e04d','#5fd38a','#58c7f3','#8f9bff','#f08bd6'],num=n=>n.toLocaleString('ru');
+const el=(t,p={},...k)=>{const n=Object.assign(document.createElement(t),p);n.append(...k);return n};
+let token=null,people=[],timer;try{token=localStorage.getItem('genius-token')}catch{}
+async function api(path,body){
+  let r;try{r=await fetch(API+path,{method:body?'POST':'GET',headers:{...(body?{'content-type':'application/json'}:{}),...(token?{authorization:'Bearer '+token}:{})},body:body&&JSON.stringify(body)})}catch{throw new Error('Нет связи. Попробуйте ещё раз.')}
+  const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Object.assign(new Error(j?.error||'Сервер сейчас не отвечает. Попробуйте ещё раз.'),{status:r.status});return j;
+}
+const say=t=>{$('say').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('say').textContent='',5000)};
+function gate(t=''){$('app').hidden=true;$('gate').hidden=false;$('bad').textContent=t}
+$('gate').addEventListener('submit',async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('bad').textContent='';
+  try{token=null;const j=await api('/api/login',{login:$('login').value,password:$('password').value});token=j.token;if(!j.admin){token=null;throw new Error('У этого аккаунта нет доступа.')}try{localStorage.setItem('genius-token',token)}catch{}$('password').value='';await load()}catch(e){$('bad').textContent=e.message}b.disabled=false});
+async function load(){
+  const[p,h]=await Promise.all([api('/api/admin?people=1'),api('/api/admin')]);
+  people=p.sort((a,b)=>b.admin-a.admin||b.points-a.points||a.login.localeCompare(b.login,'ru'));$('gate').hidden=true;$('app').hidden=false;draw();history(h);
+}
+function draw(){
+  const q=$('q').value.trim().toLowerCase(),l=people.filter(p=>p.login.toLowerCase().includes(q));
+  $('sum').textContent=`Аккаунтов: ${num(people.length)}. Поинтов на руках: ${num(people.reduce((n,p)=>n+p.points,0))}`;
+  $('people').replaceChildren(...l.map(p=>{
+    const face=el('i',{textContent:[...p.login][0].toUpperCase()});face.style.background=COLORS[p.color]||'#fff';
+    const give=n=>el('button',{type:'button',textContent:(n>0?'+':'−')+Math.abs(n),ariaLabel:`${n>0?'Выдать':'Забрать'} ${Math.abs(n)}: ${p.login}`,onclick:e=>change(p,n,e.target)});
+    const sum=el('input',{type:'number',min:1,max:1000,placeholder:'Другое',inputMode:'numeric',required:true,ariaLabel:'Сколько выдать: '+p.login}),f=el('form',{},sum,el('button',{textContent:'Выдать'}));
+    f.onsubmit=e=>{e.preventDefault();change(p,Math.round(+sum.value),e.submitter)};
+    return el('div',{className:'p'},face,el('div',{},el('b',{textContent:p.login}),el('small',{textContent:p.admin?'Это вы, администратор':p.full?'Полный доступ':p.until>Date.now()?'Премиум до '+when(p.until):'Бесплатный'})),el('span',{className:'n',textContent:'★ '+num(p.points)}),el('div',{className:'acts'},give(10),give(50),give(-10),f));
+  }));
+  if(!l.length)$('people').append(el('p',{className:'sum',textContent:'Никого не нашлось.'}));
+}
+const when=t=>new Date(t).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+function history(h){$('log').replaceChildren(...h.slice(0,60).map(x=>el('div',{className:'h'},el('div',{},x.login,el('small',{textContent:when(x.at)})),el('span',{className:x.amount>0?'plus':'minus',textContent:(x.amount>0?'+':'−')+num(Math.abs(x.amount))}))));if(!h.length)$('log').append(el('p',{className:'sum',textContent:'Пока никому не выдавали.'}))}
+async function change(p,n,b){b.disabled=true;
+  try{const j=await api('/api/admin',{login:p.login,amount:n});p.points=j.points;draw();say(j.amount?`${j.login}: ${j.amount>0?'+':'−'}${num(Math.abs(j.amount))}, теперь ${num(j.points)}`:'Забирать нечего, там 0.');history(await api('/api/admin'))}
+  catch(e){b.disabled=false;if(e.status===401)return gate(e.message);say(e.message)}}
+$('q').addEventListener('input',draw);$('again').addEventListener('click',()=>load().then(()=>say('Обновлено'),e=>say(e.message)));
+if(token)load().catch(e=>gate(e.status===404?'У этого аккаунта нет доступа.':e.message));else gate();
+</script></body></html>

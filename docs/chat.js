@@ -340,18 +340,7 @@ function points(){
       el('div',{className:'row'},el('div',{},el('b',{textContent:'Премиум на день'}),el('small',{textContent:day?'Работает до '+new Date(me.until).toLocaleString('ru',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):'60 сообщений, 3 картинки «Высокая», 2 улучшенные игры'})),
         twice(`${day?'Продлить':'Включить'} · ${PRICE.day}`,`Списать ${PRICE.day}?`,async()=>{me=await(await api('/api/day',post({}))).json();who();points()}))]),note,button('Закрыть',()=>box.close(),'main'));
 }
-async function admin(){
-  const name=el('input',{id:'who',autocomplete:'off',autocapitalize:'none',spellcheck:false,maxLength:24}),sum=el('input',{id:'sum',type:'number',min:1,max:1000,value:50,inputMode:'numeric'}),note=el('p',{className:'hintline'}),log=el('div');
-  note.setAttribute('role','status');
-  const found=async()=>{const v=name.value.trim();if(!v)return note.textContent='Введите имя.',null;const u=await(await api('/api/admin?login='+encodeURIComponent(v))).json();note.textContent=`${u.login}: ${f3(u.points)} ${word(u.points)}${u.full?', полный доступ':u.until>Date.now()?', премиум на день':''}`;return u};
-  const give=sign=>async e=>{const b=e.target;b.disabled=true;try{const j=await(await api('/api/admin',post({login:name.value.trim(),amount:sign*Math.round(+sum.value)}))).json();
-    note.textContent=j.amount?`Готово: ${j.login} ${j.amount>0?'получил(а)':'потерял(а)'} ${f3(Math.abs(j.amount))}, теперь ${f3(j.points)}`:'Забирать нечего, там 0.';await history();if(j.login===me.login)refresh()}catch(x){note.textContent=say(x)}b.disabled=false};
-  const history=async()=>{const l=await(await api('/api/admin')).json();log.replaceChildren(...l.slice(0,30).map(x=>el('div',{className:'row'},el('div',{},el('b',{textContent:x.login}),el('small',{textContent:new Date(x.at).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})})),el('span',{textContent:(x.amount>0?'+':'−')+f3(Math.abs(x.amount))}))));if(!l.length)log.append(el('small',{textContent:'Пока никому не выдавали.'}))};
-  dialog('Администрация',el('label',{htmlFor:'who',textContent:'Имя в Genius'}),name,el('label',{htmlFor:'sum',textContent:'Сколько поинтов'}),sum,
-    el('div',{className:'acts'},button('Выдать',give(1),'main'),button('Забрать',give(-1)),button('Проверить',async()=>{try{await found()}catch(x){note.textContent=say(x)}})),note,el('h3',{textContent:'История'}),log,button('Закрыть',()=>box.close()));
-  history().catch(x=>{log.textContent=say(x)});
-}
-$('admin').addEventListener('click',()=>{root.classList.remove('menu');admin()});
+$('admin').addEventListener('click',()=>{location.href='admin.html'});
 
 who();listChats();drawApps();layout();
 let first=false;try{first=sessionStorage.getItem('genius-first')==='1';sessionStorage.removeItem('genius-first');text.value=sessionStorage.getItem('genius-draft')||'';sessionStorage.removeItem('genius-draft');fit()}catch{}

@@ -1,5 +1,5 @@
 import type { Config } from "@netlify/functions";
-import { auth, changeWallet, fail, getUser, isAdmin, isPro, LOCKED, open, store, userId, wallet } from "../lib/common.mts";
+import { auth, changeWallet, fail, getUser, isAdmin, isPro, LOCKED, open, store, type User, userId, wallet } from "../lib/common.mts";
 
 type Entry = { at: number; login: string; amount: number; left: number };
 
@@ -14,6 +14,15 @@ export default open(async (req) => {
   };
 
   if (req.method === "GET") {
+    if (new URL(req.url).searchParams.has("people")) {
+      const keys = (await s.list({ prefix: "user/" })).blobs.slice(0, 500).map((b) => b.key), people: object[] = [];
+      for (let i = 0; i < keys.length; i += 25)
+        people.push(...(await Promise.all(keys.slice(i, i + 25).map(async (k) => {
+          const u = (await s.get(k, { type: "json" })) as User | null;
+          return u && { login: u.login, color: u.color ?? 0, full: isPro(u), admin: u.id === me.id, ...(await wallet(u.id)) };
+        }))).filter((x) => x !== null));
+      return Response.json(people, { headers });
+    }
     const q = new URL(req.url).searchParams.get("login");
     if (q !== null) { const u = await show(q); return u ? Response.json(u, { headers }) : fail("Такого имени в Genius нет.", 404); }
     return Response.json(((await s.get("admin-log", { type: "json" })) as Entry[] | null) ?? [], { headers });

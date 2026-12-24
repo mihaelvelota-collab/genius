@@ -35,7 +35,7 @@ export const creatorOk = (name: unknown) =>
   !!process.env.CREATOR_NAME && typeof name === "string" && same(name.trim(), process.env.CREATOR_NAME);
 
 // Аккаунты: пароль хранится только как scrypt-хеш, вход подтверждает подписанный токен.
-export type User = { id: string; login: string; salt: string; hash: string; about: string; plugins: string[] };
+export type User = { id: string; login: string; salt: string; hash: string; about: string; plugins: string[]; color?: number; recovery?: string };
 export const PLUGINS = ["images", "apps", "device", "search"];
 export const userId = (login: string) => createHash("sha256").update(login.normalize("NFKC").trim().toLowerCase()).digest("hex").slice(0, 32);
 export const hashPassword = (password: string, salt: string) =>

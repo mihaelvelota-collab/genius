@@ -1,8 +1,15 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Config } from "@netlify/functions";
 import { auth, codeOk, creatorOk, fail, getUser, hashPassword, LOCKED, open, passwordOk, PLUGINS, store, token, type User, userId } from "../lib/common.mts";
 
-const profile = (u: User) => ({ login: u.login, about: u.about, plugins: u.plugins });
+const profile = (u: User) => ({ login: u.login, about: u.about, plugins: u.plugins, color: u.color ?? 0 });
+const color = (n: unknown) => (Number.isInteger(n) && (n as number) >= 0 && (n as number) < 8 ? (n as number) : 0);
+
+// Код восстановления: 100 случайных бит, показывается один раз, у нас остаётся только хеш.
+const ABC = "ABCDEFGHJKMNPQRSTVWXYZ0123456789";
+const newRecovery = () => [...randomBytes(20)].map((b) => ABC[b % 32]).join("").replace(/.{5}(?=.)/g, "$&-");
+const recoveryHash = (s: string) => createHash("sha256").update(s.toUpperCase().replace(/[^A-Z0-9]/g, "")).digest("hex");
+const NAME = /^[\p{L}\p{N}_-]{2,24}$/u;
 
 // Не больше max ошибок за час на один ключ: защита от подбора.
 async function tooMany(key: string, max: number, add: boolean) {
@@ -23,6 +30,7 @@ export default open(async (req) => {
     if (req.method === "PUT") {
       if (typeof b?.about === "string") u.about = b.about.trim().slice(0, 1000);
       if (Array.isArray(b?.plugins)) u.plugins = PLUGINS.filter((p) => b.plugins.includes(p));
+      if (b?.color !== undefined) u.color = color(b.color);
       await s.setJSON(`user/${u.id}`, u);
     }
     if (req.method === "DELETE") {
@@ -33,7 +41,19 @@ export default open(async (req) => {
     }
     return Response.json(profile(u), { headers: { "cache-control": "no-store" } });
   }
+  if (what === "name") {
+    const login = (new URL(req.url).searchParams.get("login") ?? "").normalize("NFKC").trim();
+    return Response.json({ ok: NAME.test(login), free: NAME.test(login) && !(await getUser(userId(login))) }, { headers: { "cache-control": "no-store" } });
+  }
   if (req.method !== "POST") return fail("Не найдено.", 404);
+
+  if (what === "recovery") { // новый код восстановления из настроек
+    const u = await auth(req);
+    if (!u) return LOCKED();
+    const recovery = newRecovery();
+    await s.setJSON(`user/${u.id}`, { ...u, recovery: recoveryHash(recovery) });
+    return Response.json({ recovery }, { headers: { "cache-control": "no-store" } });
+  }
 
   if (what === "creator") {
     if (await tooMany("creator", 15, false)) return fail(WAIT, 429);
@@ -42,18 +62,28 @@ export default open(async (req) => {
   }
 
   const login = typeof b?.login === "string" ? b.login.normalize("NFKC").trim() : "", password = b?.password;
-  if (!/^[\p{L}\p{N}_-]{2,24}$/u.test(login)) return fail("Имя: от 2 до 24 букв, цифр, «_» или «-».", 400);
+  if (!NAME.test(login)) return fail("Имя: от 2 до 24 букв, цифр, «_» или «-».", 400);
   if (typeof password !== "string" || password.length < 8 || password.length > 200) return fail("Пароль должен быть не короче 8 символов.", 400);
   const id = userId(login);
 
   if (what === "register") {
     if (await tooMany("code", 30, false)) return fail(WAIT, 429);
     if (!codeOk(b.code)) { await tooMany("code", 30, true); return fail("Код доступа не подходит.", 401); }
-    const salt = randomBytes(16).toString("hex");
-    const u: User = { id, login, salt, hash: await hashPassword(password, salt), about: "", plugins: ["images", "apps", "device"] };
+    const salt = randomBytes(16).toString("hex"), recovery = newRecovery();
+    const u: User = { id, login, salt, hash: await hashPassword(password, salt), color: color(b.color), recovery: recoveryHash(recovery), about: "", plugins: ["images", "apps", "device"] };
     if (!(await s.setJSON(`user/${id}`, u, { onlyIfNew: true })).modified) return fail("Такое имя уже занято.", 409);
     await s.set("owner", id, { onlyIfNew: true });
-    return Response.json({ token: await token(u), ...profile(u) });
+    return Response.json({ token: await token(u), recovery, ...profile(u) });
+  }
+
+  if (what === "recover") {
+    if (await tooMany("r-" + id, 10, false)) return fail(WAIT, 429);
+    const u = await getUser(id), given = Buffer.from(recoveryHash(typeof b.recovery === "string" ? b.recovery : ""));
+    if (!u?.recovery || !timingSafeEqual(given, Buffer.from(u.recovery))) { await tooMany("r-" + id, 10, true); return fail("Имя или код восстановления не подходят.", 401); }
+    const recovery = newRecovery();
+    u.salt = randomBytes(16).toString("hex"); u.hash = await hashPassword(password, u.salt); u.recovery = recoveryHash(recovery);
+    await s.setJSON(`user/${id}`, u);
+    return Response.json({ token: await token(u), recovery, ...profile(u) });
   }
 
   if (await tooMany(id, 10, false)) return fail(WAIT, 429);
@@ -62,6 +92,6 @@ export default open(async (req) => {
   return Response.json({ token: await token(u!), ...profile(u!) });
 });
 export const config: Config = {
-  path: ["/api/login", "/api/register", "/api/creator", "/api/me"], method: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  rateLimit: { action: "rate_limit", aggregateBy: ["ip", "domain"], windowSize: 60, windowLimit: 40 },
+  path: ["/api/login", "/api/register", "/api/creator", "/api/me", "/api/name", "/api/recover", "/api/recovery"], method: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  rateLimit: { action: "rate_limit", aggregateBy: ["ip", "domain"], windowSize: 60, windowLimit: 60 },
 };

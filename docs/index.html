@@ -84,6 +84,7 @@ dialog small{display:block;font-size:14px;line-height:1.4;color:#aaa}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;padding:14px 0;border-top:1px solid #333}.row b{font-weight:700}
 .row input{appearance:none;width:52px;height:30px;border-radius:15px;background:#444;margin:0;position:relative;cursor:pointer}.row input::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}.row input:checked{background:#2fae5b}.row input:checked::after{left:25px}
 .row input:focus-visible,dialog input:focus-visible,dialog textarea:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.colors{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 16px}.colors button{width:44px;height:44px;border-radius:50%;padding:0;border:3px solid #141414;outline:2px solid transparent}.colors [aria-pressed=true]{outline-color:#fff}
 .foot{display:flex;flex-wrap:wrap;gap:4px 22px;border-top:1px solid #333;margin-top:8px;padding-top:10px}
 @media(max-width:820px){body{grid-template-columns:minmax(0,1fr)}canvas{left:0;width:100%}#burger{display:grid}
 #side{position:fixed;left:0;top:0;width:min(300px,84vw);visibility:hidden;transform:translateX(-100%);transition:transform .2s,visibility .2s}.menu #side{visibility:visible;transform:none}.menu #shade{display:block;position:fixed;inset:0;z-index:3;background:#000a}

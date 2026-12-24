@@ -31,20 +31,10 @@ const button=(textContent,onclick,className='link')=>el('button',{type:'button',
 const twice=(label,ask,act)=>{let sure=false;const b=button(label,async()=>{if(!sure){sure=true;b.textContent=ask;return}b.disabled=true;try{await act()}catch(e){b.textContent=say(e);b.disabled=sure=false}},'link red');return b};
 
 /* аккаунт */
-function login(signup=false,code=''){
-  const bad=el('p',{className:'bad'}),field=(id,label,p)=>[el('label',{htmlFor:id,textContent:label}),el('input',{id,required:true,...p})];
-  bad.setAttribute('role','alert');
-  const send=el('button',{className:'main',textContent:signup?'Зарегистрироваться':'Войти'});
-  const f=el('form',{},...field('login','Имя',{autocomplete:'username',maxLength:24,spellcheck:false,autocapitalize:'none'}),
-    ...field('password',signup?'Придумайте пароль, от 8 символов':'Пароль',{type:'password',autocomplete:signup?'new-password':'current-password',minLength:8,maxLength:200}),
-    ...(signup?field('code','Код доступа',{value:code,autocomplete:'off',spellcheck:false,autocapitalize:'characters'}):[]),bad,send);
-  f.onsubmit=async e=>{e.preventDefault();bad.textContent='';send.disabled=true;
-    try{const j=await(await api(signup?'/api/register':'/api/login',post({login:$('login').value,password:$('password').value,...(signup?{code:$('code').value}:{})}))).json();
-      token=j.token;mem('genius-token',token);box.close();await enter(j,signup);text.focus()}
-    catch(e){bad.textContent=say(e);send.disabled=false}};
-  dialog(signup?'Регистрация':'Вход в Genius',f,button(signup?'У меня уже есть аккаунт':'Создать аккаунт',()=>login(!signup)));
-}
-function who(){$('user').firstChild.textContent=me?[...me.login][0].toUpperCase():'?';$('user').lastChild.textContent=me?me.login:'Войти';$('hello').textContent=me?`Привет, ${me.login}! Чем помочь?`:'Привет! Чем помочь?'}
+// вход и регистрация живут на отдельной странице; набранный текст дождётся возвращения
+function login(){try{sessionStorage.setItem('genius-draft',text.value)}catch{}location.href='auth.html'}
+const COLORS=['#ffffff','#ff7a6b','#ffb347','#f4e04d','#5fd38a','#58c7f3','#8f9bff','#f08bd6'];
+function who(){$('user').firstChild.style.background=COLORS[me?.color]||'#fff';$('user').firstChild.textContent=me?[...me.login][0].toUpperCase():'?';$('user').lastChild.textContent=me?me.login:'Войти';$('hello').textContent=me?`Привет, ${me.login}! Чем помочь?`:'Привет! Чем помочь?'}
 function leave(){token=null;mem('genius-token',null);me=null;chats=[];apps=[];for(const k in pics){pics[k].then(URL.revokeObjectURL,()=>{});delete pics[k]}fresh();who();listChats();drawApps()}
 async function enter(profile,first){
   me=profile;who();
@@ -87,13 +77,15 @@ async function openChat(id){
 /* настройки и плагины */
 const profile=async p=>{me=await(await api('/api/me',post(p,'PUT'))).json();who()};
 const row=(name,about,checked,change)=>{const i=el('input',{type:'checkbox',checked,ariaLabel:name});i.setAttribute('role','switch');i.onchange=()=>change(i);return el('div',{className:'row'},el('div',{},el('b',{textContent:name}),el('small',{textContent:about})),i)};
+function swatches(now,pick){const box=el('div',{className:'colors'});box.append(...COLORS.map((c,n)=>{const b=el('button',{type:'button',style:'background:'+c,ariaLabel:'Цвет '+(n+1),onclick:()=>{for(const o of box.children)o.setAttribute('aria-pressed',o===b);pick(n)}});b.setAttribute('aria-pressed',n===now);return b}));return box}
 function settings(){
   if(!me)return login();
   const about=el('textarea',{id:'about',maxLength:1000,value:me.about,placeholder:'Например: отвечай коротко и по-украински'}),note=el('p',{className:'bad'});
   dialog('Настройки',el('label',{htmlFor:'about',textContent:'Что Genius должен учитывать'}),about,
     button('Сохранить',async e=>{const b=e.target;b.disabled=true;note.textContent='';try{await profile({about:about.value});b.textContent='Сохранено'}catch(e){note.textContent=say(e)}b.disabled=false},'main'),note,
     row('Живые формулы','Выключите, если устройство греется или быстро садится',mem('genius-anim')!=='0',i=>{mem('genius-anim',i.checked?null:'0');dispatchEvent(new Event('genius-anim'))}),
-    el('div',{className:'foot'},button('Выйти',()=>{box.close();leave()}),
+    el('label',{textContent:'Цвет аватара'}),swatches(me.color,n=>profile({color:n}).catch(e=>{note.textContent=say(e)})),
+    el('div',{className:'foot'},button('Новый код восстановления',async e=>{const b=e.target;try{const{recovery}=await(await api('/api/recovery',post({}))).json();b.replaceWith(el('p',{style:'margin:0;width:100%;user-select:text',textContent:'Запишите, старый больше не действует: '+recovery}))}catch(x){b.textContent=say(x)}}),button('Выйти',()=>{box.close();leave()}),
       twice('Удалить все чаты','Точно удалить все чаты?',async()=>{fresh();await saving;for(const c of[...chats]){await api('/api/chat/'+c.id,{method:'DELETE'});chats=chats.filter(o=>o!==c)}listChats();box.close()}),
       twice('Удалить аккаунт','Точно? Чаты и приложения пропадут',async()=>{await saving;await api('/api/me',{method:'DELETE'});box.close();leave()}),button('Закрыть',()=>box.close())));
 }
@@ -310,7 +302,7 @@ if(PC){
 }
 
 who();listChats();drawApps();layout();
-if(token)api('/api/me').then(r=>r.json()).then(j=>enter(j)).catch(e=>add({role:'assistant',content:say(e),err:true}));
-else if(location.hash==='#register'){let c='';try{c=sessionStorage.getItem('genius-code')||''}catch{}login(true,c)}
+let first=false;try{first=sessionStorage.getItem('genius-first')==='1';sessionStorage.removeItem('genius-first');text.value=sessionStorage.getItem('genius-draft')||'';sessionStorage.removeItem('genius-draft');fit()}catch{}
+if(token)api('/api/me').then(r=>r.json()).then(j=>enter(j,first)).catch(e=>add({role:'assistant',content:say(e),err:true}));
 if(location.hash)history.replaceState(null,'',location.pathname);
 }

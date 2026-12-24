@@ -16,7 +16,7 @@ button:disabled{opacity:.6;cursor:default}#bad{margin:0;min-height:1.5em;color:#
 </style></head><body><main>
 <form id="f"><h1>Кто творец?</h1><label for="name">Название творца</label><input id="name" required maxlength="60" autocomplete="off" autocapitalize="none" spellcheck="false"><p id="bad" role="alert"></p><button>Done</button></form>
 <div id="wait" role="status" hidden><i></i>Проверяю…</div>
-<div id="ok" hidden><h1>Код для Genius</h1><output id="code"></output><a class="go" href="./#register">Зарегистрироваться</a><button class="plain" id="copy" type="button">Скопировать код</button></div>
+<div id="ok" hidden><h1>Код для Genius</h1><output id="code"></output><a class="go" href="auth.html#register">Зарегистрироваться</a><button class="plain" id="copy" type="button">Скопировать код</button></div>
 </main><script>
 const $=i=>document.getElementById(i),API=/(^|\.)netlify\.app$|^localhost$/.test(location.hostname)?'':'https://genius-sqrt-chat.netlify.app';
 $('f').addEventListener('submit',async e=>{

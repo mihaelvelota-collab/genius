@@ -1,12 +1,29 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { getStore } from "@netlify/blobs";
+import type { Context } from "@netlify/functions";
 
 export const store = () => getStore({ name: "genius", consistency: "strong" });
 export const ID = /^[0-9a-f-]{36}$/;
 export const fail = (error: string, status: number) => Response.json({ error }, { status });
 
-// Вход: код лежит в переменной ACCESS_CODE, в cookie хранится только его производная.
-const session = () => createHmac("sha256", process.env.ACCESS_CODE!).update("genius-session-v1").digest("hex");
+// Страница Genius живёт на GitHub Pages, а функции здесь, поэтому нужны заголовки CORS.
+const ORIGINS = ["https://mihaelvelota-collab.github.io"];
+type Handler = (req: Request, context: Context) => Promise<Response | void>;
+export const open = (handler: Handler): Handler => async (req, context) => {
+  const origin = req.headers.get("origin") ?? "", ok = ORIGINS.includes(origin);
+  const res = req.method === "OPTIONS" ? new Response(null, { status: 204 }) : await handler(req, context);
+  if (res) {
+    res.headers.append("vary", "origin");
+    if (ok) {
+      res.headers.set("access-control-allow-origin", origin);
+      res.headers.set("access-control-allow-headers", "authorization, content-type");
+      res.headers.set("access-control-allow-methods", "GET, POST, PUT, DELETE");
+      res.headers.set("access-control-max-age", "7200");
+    }
+  }
+  return res;
+};
+
 const same = (a: string, b: string) => {
   const h = (s: string) => createHmac("sha256", "cmp").update(s).digest();
   return timingSafeEqual(h(a), h(b));
@@ -14,14 +31,41 @@ const same = (a: string, b: string) => {
 const norm = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 export const codeOk = (code: unknown) =>
   !!process.env.ACCESS_CODE && typeof code === "string" && same(norm(code), norm(process.env.ACCESS_CODE));
-export const cookie = () =>
-  `genius=${session()}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Strict`;
-export const authed = (req: Request) => {
-  if (!process.env.ACCESS_CODE) return false;
-  const got = /(?:^|;\s*)genius=([0-9a-f]{64})/.exec(req.headers.get("cookie") ?? "")?.[1];
-  return !!got && same(got, session());
-};
-export const LOCKED = () => fail("Введите код доступа.", 401);
+export const creatorOk = (name: unknown) =>
+  !!process.env.CREATOR_NAME && typeof name === "string" && same(name.trim(), process.env.CREATOR_NAME);
+
+// Аккаунты: пароль хранится только как scrypt-хеш, вход подтверждает подписанный токен.
+export type User = { id: string; login: string; salt: string; hash: string; about: string; plugins: string[] };
+export const PLUGINS = ["images", "apps", "device", "search"];
+export const userId = (login: string) => createHash("sha256").update(login.normalize("NFKC").trim().toLowerCase()).digest("hex").slice(0, 32);
+export const hashPassword = (password: string, salt: string) =>
+  new Promise<string>((ok, no) => scrypt(password.normalize("NFKC"), salt, 32, { N: 32768, maxmem: 64 << 20 }, (e, k) => (e ? no(e) : ok(k.toString("hex")))));
+export const passwordOk = async (u: User | null, password: string) =>
+  same(await hashPassword(password, u?.salt ?? "none"), u?.hash ?? "") && !!u;
+
+let secret: string | undefined;
+async function key() {
+  if (secret) return secret;
+  const s = store();
+  await s.set("session-secret", randomBytes(32).toString("hex"), { onlyIfNew: true });
+  const v = await s.get("session-secret", { type: "text" });
+  if (!v) throw new Error("no session secret");
+  return (secret = v);
+}
+// в подпись входит хеш пароля: удалённый аккаунт или новый пароль сразу отключают старые токены
+const sign = async (u: User, until: number) => createHmac("sha256", await key()).update(`${u.id}.${until}.${u.hash}`).digest("hex");
+export async function token(u: User) {
+  const until = Date.now() + 365 * 86400_000;
+  return `${u.id}.${until}.${await sign(u, until)}`;
+}
+export const getUser = async (id: string) => (await store().get(`user/${id}`, { type: "json" })) as User | null;
+export async function auth(req: Request) {
+  const m = /^Bearer ([0-9a-f]{32})\.(\d{13})\.([0-9a-f]{64})$/.exec(req.headers.get("authorization") ?? "");
+  if (!m || +m[2] < Date.now()) return null;
+  const u = await getUser(m[1]);
+  return u && same(m[3], await sign(u, +m[2])) ? u : null;
+}
+export const LOCKED = () => fail("Войдите в аккаунт.", 401);
 
 // Лимиты общие для всего сайта: скользящее окно, запись с проверкой версии.
 export const LIMITS = { image: { max: 2, ms: 30 * 60_000 }, app: { max: 1, ms: 5 * 60_000 } } as const;
@@ -48,7 +92,7 @@ export const release = (kind: Kind, at: number) =>
   slots(kind, (l) => (l.includes(at) ? l.filter((t) => t !== at) : null));
 
 export type Job = {
-  id: string; kind: Kind; at: number; status: "work" | "done" | "error";
+  id: string; uid: string; kind: Kind; at: number; status: "work" | "done" | "error";
   prompt: string; power: Power; name?: string; size?: string; icon?: string; error?: string; result?: string;
 };
 

@@ -1,5 +1,5 @@
 [build]
-  publish = "public"
+  publish = "docs"
 [functions]
   directory = "netlify/functions"
 [[headers]]

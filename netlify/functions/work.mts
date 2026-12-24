@@ -1,6 +1,6 @@
 import type { Config } from "@netlify/functions";
 import OpenAI from "openai";
-import { authed, budget, ID, type Job, MODES, type Power, power, release, spend, store } from "../lib/common.mts";
+import { auth, budget, ID, type Job, MODES, type Power, power, release, spend, store } from "../lib/common.mts";
 
 const SIZES: Record<string, string> = { square: "1024x1024", landscape: "1536x1024", portrait: "1024x1536" };
 const BIG: Record<string, string> = { square: "2048x2048", landscape: "2048x1152", portrait: "1152x2048" };
@@ -21,7 +21,7 @@ const ART = `
 
 const ai = () => new OpenAI({ maxRetries: 0, timeout: 12 * 60_000 }); // повтор стоил бы кредитов ещё раз
 
-async function picture(prompt: string, shape: string, mode: Power, icon = false) {
+async function picture(uid: string, prompt: string, shape: string, mode: Power, icon = false) {
   const m = MODES[mode], quality = icon ? m.icon : m.quality;
   const make = (size: string) => ai().images.generate({ model: m.image, prompt, size, quality, output_format: "jpeg", output_compression: 95 } as any);
   const base = SIZES[shape] ?? SIZES.square;
@@ -37,7 +37,7 @@ async function picture(prompt: string, shape: string, mode: Power, icon = false)
   const b64 = (r as any).data?.[0]?.b64_json;
   if (!b64) throw new Error("no image");
   const id = crypto.randomUUID();
-  await store().set(`img/${id}`, new Blob([Buffer.from(b64, "base64")]));
+  await store().set(`img/${id}`, new Blob([Buffer.from(b64, "base64")]), { metadata: { uid } });
   return id;
 }
 
@@ -62,24 +62,25 @@ async function code(job: Job, mode: Power) {
 }
 
 export default async (req: Request) => {
-  if (!authed(req)) return;
+  const user = await auth(req);
+  if (!user) return;
   const { id } = await req.json().catch(() => ({}));
   if (!ID.test(id ?? "")) return;
   const s = store(), key = `job/${id}`;
   const job = (await s.get(key, { type: "json" })) as Job | null;
-  if (!job || job.status !== "work") return;
+  if (!job || job.uid !== user.id || job.status !== "work") return;
   // повторный запуск той же задачи не должен платить дважды
   if (!(await s.set(`lock/${id}`, "1", { onlyIfNew: true })).modified) return;
   const mode = power(job.power);
   try {
-    if (job.kind === "image") job.result = await picture(job.prompt, job.size!, mode);
+    if (job.kind === "image") job.result = await picture(job.uid, job.prompt, job.size!, mode);
     else {
       const [html, icon] = await Promise.all([
         code(job, mode),
-        picture(`Иконка приложения «${job.name}»: ${job.icon || job.prompt.slice(0, 500)}. Один крупный выразительный объект, квадрат на весь кадр без рамки и скруглений, без текста, читается в маленьком размере.`, "square", mode, true)
+        picture(job.uid, `Иконка приложения «${job.name}»: ${job.icon || job.prompt.slice(0, 500)}. Один крупный выразительный объект, квадрат на весь кадр без рамки и скруглений, без текста, читается в маленьком размере.`, "square", mode, true)
           .catch((e) => (console.error(e), null)),
       ]);
-      await s.setJSON(`app/${id}`, { html }, { metadata: { name: job.name, icon, at: job.at } });
+      await s.setJSON(`u/${job.uid}/app/${id}`, { html }, { metadata: { name: job.name, icon, at: job.at } });
       job.result = id;
     }
     job.status = "done";

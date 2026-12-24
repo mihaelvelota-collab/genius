@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Genius чат</title><meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Genius"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#000;color:#fff;font:17px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow:hidden}
+button{font:inherit;color:#fff;background:none;border:0;cursor:pointer;min-height:44px;pointer-events:auto}
+nav{display:flex;align-items:center;justify-content:center;gap:4px;text-align:center}nav button{width:44px;font-size:26px;color:#bbb}nav button:hover{color:#fff}nav div{width:min(270px,68vw)}#name{display:block;font-size:16px}#formula{display:block;font:italic 15px/1.4 Georgia,"Times New Roman",serif;color:#aaa}
+#log{margin:auto auto 0;width:100%;max-width:720px;max-height:46%;overflow-y:auto;padding:40px 0 20px;pointer-events:auto;scrollbar-width:none;-webkit-mask:linear-gradient(transparent,#000 40px);mask:linear-gradient(transparent,#000 40px)}
+#log:empty,.desk #log{display:none}
+.m{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 14px;width:fit-content;max-width:88%;text-shadow:0 0 6px #000,0 0 14px #000}
+.user{margin-left:auto;background:#fff;color:#000;padding:9px 15px;border-radius:20px 20px 4px 20px;text-shadow:none}
+.bot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;background:#000b;padding:9px 15px 9px 0;border-radius:12px}
+.bot::before{content:"G";font-size:22px;line-height:1.15;font-weight:700}
+.wait span::after{content:"думает…";color:#aaa}
+.err span{color:#ff8a9b}
+form{display:flex;align-items:flex-end;gap:8px;width:100%;max-width:720px;margin:0 auto;background:#0d0d0d;border:1px solid #555;border-radius:28px;padding:5px 5px 5px 20px;pointer-events:auto}
+[hidden]{display:none!important}
+#apps{display:none;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:18px 10px;width:100%;max-width:720px;max-height:60%;margin:auto auto 0;padding:14px 0 22px;overflow-y:auto;pointer-events:auto}
+.desk #apps{display:grid}
+#apps button{display:grid;justify-items:center;gap:7px;font-size:14px;line-height:1.25;text-shadow:0 0 6px #000,0 0 6px #000}
+#apps span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#apps i{display:grid;place-items:center;width:68px;height:68px;border-radius:16px;background:#fff center/cover;color:#000;font:700 30px/1 Arial,sans-serif;box-shadow:0 0 0 1px #444}
+#apps p{grid-column:1/-1;margin:0;text-align:center;color:#aaa;font-size:15px;text-shadow:0 0 8px #000}
+.pic{display:block;width:min(100%,420px);max-height:44vh;object-fit:contain;object-position:left;border-radius:10px;margin-top:8px;cursor:zoom-in}
+.thumb{display:block;max-width:min(100%,240px);max-height:200px;border-radius:10px;margin:2px 0 6px}
+#chip{display:flex;align-items:center;gap:6px}#chip svg{width:36px;height:36px}
+#modes{position:absolute;z-index:2;top:66px;left:16px;width:min(380px,calc(100% - 32px));background:#0d0d0d;border:1px solid #555;border-radius:20px;padding:8px;pointer-events:auto}
+#modes button{display:flex;align-items:center;gap:14px;width:100%;padding:8px;border-radius:14px;text-align:left}
+#modes button:hover{background:#1c1c1c}#modes button[aria-pressed=true]{background:#2b2b2b}
+#modes svg{flex:none;width:58px;height:58px}#modes b,#modes small{display:block}#modes small{font-size:14px;line-height:1.35;color:#bbb}
+#modes p{margin:6px 8px 4px;font-size:14px;color:#bbb}
+.open{display:block;margin-top:10px;background:#fff;color:#000;border-radius:22px;padding:0 20px}
+.names{display:block;font-size:14px;opacity:.65}
+#tray{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:720px;margin:0 auto;pointer-events:auto}
+#tray:not(:empty){padding-bottom:10px}
+#tray button{font-size:14px;background:#222;border-radius:22px;padding:0 14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tray p{margin:0;color:#ff8a9b;font-size:15px;background:#000}
+#clip{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center;margin-left:-14px}
+#view{position:fixed;z-index:6;inset:0;background:#000;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#view>div:first-child{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 12px}
+#title{max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#act{justify-self:end}#close{justify-self:start}
+#body{flex:1;display:grid;min-height:0}#body iframe{width:100%;height:100%;border:0;background:#fff}#body img{width:100%;height:100%;object-fit:contain}
+form:focus-within{border-color:#fff}
+textarea{flex:1;font:inherit;color:#fff;background:none;border:0;outline:0;resize:none;height:44px;max-height:150px;padding:9px 0}
+textarea::placeholder{color:#999}
+#go{flex:none;width:44px;height:44px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;padding:0}
+#go svg,#clip svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+
+body{display:grid;grid-template-columns:270px minmax(0,1fr);height:100dvh}
+canvas{position:fixed;left:270px;top:0;width:calc(100% - 270px);height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+h1,h2{margin:0;letter-spacing:-.02em}h1{font-size:26px;line-height:1}
+#side{display:flex;flex-direction:column;gap:2px;height:100dvh;background:#0d0d0d;border-right:1px solid #2c2c2c;padding:max(14px,env(safe-area-inset-top)) 10px max(12px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));z-index:4}
+#side h1{padding:10px 10px 14px}
+#side>button,#user{display:flex;align-items:center;gap:12px;width:100%;padding:0 10px;border-radius:12px;text-align:left;font-size:16px}
+#side button:hover{background:#1e1e1e}#side svg,#burger svg{flex:none;width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#side h2{font-size:14px;font-weight:400;letter-spacing:0;color:#999;padding:18px 10px 4px}
+#chats{flex:1;overflow-y:auto;min-height:60px}#chats p{margin:0;padding:4px 10px;color:#999;font-size:15px}
+#chats div{display:flex;border-radius:12px}#chats div:hover,#chats [aria-current]{background:#1e1e1e}
+#chats button{font-size:15px;text-align:left;padding:0 10px}#chats button:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chats button+button{flex:none;color:#999}#chats button+button:hover{color:#fff}
+#user{border-top:1px solid #2c2c2c;border-radius:0 0 12px 12px;margin-top:6px;min-height:52px}
+#user i{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#fff;color:#000;font:700 15px/1 Arial,sans-serif}
+main{position:relative;height:100dvh;display:flex;flex-direction:column;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) 16px}
+header{display:flex;align-items:center;gap:8px;min-height:44px}#burger{display:none;width:44px;padding:0;place-items:center}
+#hello{margin:auto auto 28px;text-align:center;font-size:clamp(26px,4vw,36px);line-height:1.15;font-weight:700;text-shadow:0 0 10px #000,0 0 20px #000;text-wrap:balance}
+[data-chat] #hello,.desk #hello{display:none}body:not([data-chat]) #log{display:none}
+#shade{display:none}
+dialog{width:min(460px,calc(100% - 28px));max-height:calc(100dvh - 28px);overflow-y:auto;color:#fff;background:#141414;border:1px solid #444;border-radius:22px;padding:22px}dialog::backdrop{background:#000a}
+dialog h2{font-size:24px;line-height:1.2;margin-bottom:14px}dialog form{display:grid;gap:8px;max-width:none;background:none;border:0;border-radius:0;padding:0;margin:0}
+dialog label{font-size:15px;color:#ccc;margin-top:6px}dialog input:not([type=checkbox]),dialog textarea{font:inherit;color:#fff;background:#0b0b0b;border:1px solid #666;border-radius:12px;height:48px;padding:0 14px;width:100%}dialog textarea{height:104px;max-height:none;padding:10px 14px}
+dialog small{display:block;font-size:14px;line-height:1.4;color:#aaa}
+.main{background:#fff;color:#000;border-radius:24px;padding:0 22px;margin-top:10px}.link{color:#ccc;text-decoration:underline;text-underline-offset:3px;padding:0}.red{color:#ff8a9b}
+.bad{margin:0;color:#ff8a9b;font-size:15px;min-height:1.5em}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;padding:14px 0;border-top:1px solid #333}.row b{font-weight:700}
+.row input{appearance:none;width:52px;height:30px;border-radius:15px;background:#444;margin:0;position:relative;cursor:pointer}.row input::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}.row input:checked{background:#2fae5b}.row input:checked::after{left:25px}
+.row input:focus-visible,dialog input:focus-visible,dialog textarea:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.foot{display:flex;flex-wrap:wrap;gap:4px 22px;border-top:1px solid #333;margin-top:8px;padding-top:10px}
+@media(max-width:820px){body{grid-template-columns:minmax(0,1fr)}canvas{left:0;width:100%}#burger{display:grid}
+#side{position:fixed;left:0;top:0;width:min(300px,84vw);visibility:hidden;transform:translateX(-100%);transition:transform .2s,visibility .2s}.menu #side{visibility:visible;transform:none}.menu #shade{display:block;position:fixed;inset:0;z-index:3;background:#000a}
+/* место под плашку хостинга, пока страница открыта с Netlify */
+.hosted main{padding-bottom:calc(60px + env(safe-area-inset-bottom))}}
+@media(max-height:620px){nav{display:none}#hello{margin-bottom:14px}}
+</style></head><body>
+<canvas id="wave" aria-hidden="true"></canvas>
+<aside id="side" aria-label="Меню"><h1>Genius</h1>
+<button id="new" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Новый чат</button>
+<button id="desk" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.500"/></svg>Рабочий стол</button>
+<button id="settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Настройки</button>
+<button id="plugins" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>Плагины</button>
+<button id="downloads" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/></svg>Downloads</button>
+<h2>Чаты</h2><div id="chats"></div>
+<button id="user" type="button"><i>?</i><span>Войти</span></button></aside><div id="shade"></div>
+<main id="main">
+<header><button id="burger" type="button" aria-label="Меню"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></header>
+<nav aria-label="Формула"><button id="back" type="button" aria-label="Предыдущая формула">‹</button><div><span id="name"></span><span id="formula"></span></div><button id="fwd" type="button" aria-label="Следующая формула">›</button></nav>
+<h2 id="hello">Привет! Чем помочь?</h2>
+<div id="log" role="log" aria-label="Переписка"></div>
+<section id="apps" aria-label="Рабочий стол"></section>
+<div id="tray"></div>
+<form id="form"><button id="clip" type="button" aria-label="Прикрепить файл"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><input id="file" type="file" multiple hidden>
+<textarea id="text" rows="1" maxlength="4000" placeholder="Спросите Genius" aria-label="Сообщение"></textarea>
+<button id="go" aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
+</main>
+<dialog id="box" aria-labelledby="boxt"></dialog>
+<div id="view" role="dialog" aria-modal="true" aria-labelledby="title" hidden><div><button id="close" type="button">‹ Назад</button><b id="title"></b><button id="act" type="button"></button></div><div id="body"></div></div>
+<script src="wave.js"></script><script src="chat.js"></script></body></html>

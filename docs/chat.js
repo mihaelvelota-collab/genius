@@ -78,6 +78,15 @@ async function openChat(id){
 const profile=async p=>{me=await(await api('/api/me',post(p,'PUT'))).json();who()};
 const row=(name,about,checked,change)=>{const i=el('input',{type:'checkbox',checked,ariaLabel:name});i.setAttribute('role','switch');i.onchange=()=>change(i);return el('div',{className:'row'},el('div',{},el('b',{textContent:name}),el('small',{textContent:about})),i)};
 function swatches(now,pick){const box=el('div',{className:'colors'});box.append(...COLORS.map((c,n)=>{const b=el('button',{type:'button',style:'background:'+c,ariaLabel:'Цвет '+(n+1),onclick:()=>{for(const o of box.children)o.setAttribute('aria-pressed',o===b);pick(n)}});b.setAttribute('aria-pressed',n===now);return b}));return box}
+function linkGoogle(){
+  const wrap=el('div',{style:'padding:4px 0 14px'}),note=el('small');
+  const draw=()=>{
+    if(me.google)return wrap.replaceChildren(el('small',{textContent:'Google привязан: через него можно войти и сменить пароль.'}),button('Отвязать Google',async e=>{const b=e.target;try{me=await(await api('/api/google',{method:'DELETE'})).json();draw()}catch(x){b.textContent=say(x)}}));
+    if(!window.geniusGoogle)return wrap.replaceChildren();
+    const box=el('div',{style:'min-height:44px;color-scheme:light'});note.textContent='Привяжите Google, чтобы входить одной кнопкой.';wrap.replaceChildren(note,box);
+    window.geniusGoogle(box,'continue_with',async google=>{try{me=await(await api('/api/google',post({google},'PUT'))).json();draw()}catch(x){note.textContent=say(x)}}).catch(()=>wrap.replaceChildren())};
+  draw();return[wrap];
+}
 function settings(){
   if(!me)return login();
   const about=el('textarea',{id:'about',maxLength:1000,value:me.about,placeholder:'Например: отвечай коротко и по-украински'}),note=el('p',{className:'bad'});
@@ -85,6 +94,7 @@ function settings(){
     button('Сохранить',async e=>{const b=e.target;b.disabled=true;note.textContent='';try{await profile({about:about.value});b.textContent='Сохранено'}catch(e){note.textContent=say(e)}b.disabled=false},'main'),note,
     row('Живые формулы','Выключите, если устройство греется или быстро садится',mem('genius-anim')!=='0',i=>{mem('genius-anim',i.checked?null:'0');dispatchEvent(new Event('genius-anim'))}),
     el('label',{textContent:'Цвет аватара'}),swatches(me.color,n=>profile({color:n}).catch(e=>{note.textContent=say(e)})),
+    ...linkGoogle(),
     el('div',{className:'foot'},button('Новый код восстановления',async e=>{const b=e.target;try{const{recovery}=await(await api('/api/recovery',post({}))).json();b.replaceWith(el('p',{style:'margin:0;width:100%;user-select:text',textContent:'Запишите, старый больше не действует: '+recovery}))}catch(x){b.textContent=say(x)}}),button('Выйти',()=>{box.close();leave()}),
       twice('Удалить все чаты','Точно удалить все чаты?',async()=>{fresh();await saving;for(const c of[...chats]){await api('/api/chat/'+c.id,{method:'DELETE'});chats=chats.filter(o=>o!==c)}listChats();box.close()}),
       twice('Удалить аккаунт','Точно? Чаты и приложения пропадут',async()=>{await saving;await api('/api/me',{method:'DELETE'});box.close();leave()}),button('Закрыть',()=>box.close())));

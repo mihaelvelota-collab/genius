@@ -17,6 +17,7 @@ form{display:grid}label{margin:0 0 6px;color:#ccc;font-size:15px}
 input:focus{outline:2px solid var(--me);outline-offset:1px;border-color:transparent}.f button{position:absolute;right:4px;top:4px;height:44px;padding:0 12px;font-size:15px;color:#bbb}.f:has(button) input{padding-right:104px}
 .hint{min-height:1.5em;margin:0 0 12px;font-size:15px;color:#aaa}.hint.ok{color:#5fd38a}.hint.no{color:#ff8a9b}
 .go{height:52px;border-radius:26px;background:#fff;color:#000;font-weight:700;display:grid;place-items:center;text-decoration:none;width:100%}.go:disabled{opacity:.55;cursor:default}
+.google{flex:0 0 100%}.or{display:flex;align-items:center;gap:14px;color:#999;font-size:15px;margin:16px 0}.or::before,.or::after{content:"";flex:1;height:1px;background:#333}.gbox{min-height:44px;display:grid;justify-items:center;color-scheme:light}.gbox+.hint{margin-top:6px}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 20px;margin-top:14px}.foot button{min-height:44px;color:#ccc;text-decoration:underline;text-underline-offset:3px}
 #steps{display:flex;gap:6px;margin-bottom:26px}#steps i{flex:1;height:4px;border-radius:2px;background:#333;transition:background .25s}#steps i.on{background:var(--me)}
 #meter{display:flex;gap:6px;margin:6px 0 8px}#meter i{flex:1;height:5px;border-radius:3px;background:#333;transition:background .2s}
@@ -30,4 +31,4 @@ input:focus{outline:2px solid var(--me);outline-offset:1px;border-color:transpar
 </style></head><body>
 <div id="art"><a class="brand" href="./">Genius</a><canvas id="wave" aria-hidden="true"></canvas><nav aria-label="Формула"><button id="back" type="button" aria-label="Предыдущая формула">‹</button><div><span id="name"></span><span id="formula"></span></div><button id="fwd" type="button" aria-label="Следующая формула">›</button></nav></div>
 <main><div id="card"></div></main>
-<script src="wave.js"></script><script src="auth.js"></script></body></html>
+<script src="wave.js"></script><script src="google.js"></script><script src="auth.js"></script></body></html>

@@ -90,7 +90,7 @@ export default open(async (req) => {
   const on = PLUGINS.filter((p) => (p === "apps" ? !talk && (work || user.plugins.includes(p)) : user.plugins.includes(p)) && (pro || p !== "search"));
   const tools = on.map((p) => p === "device" ? tool("device", "Выполнить действие на устройстве пользователя", {
     action: { type: "string", enum: Object.keys(DEVICE[device].actions) }, value: { type: "string" } }) : TOOLS[p]);
-  const instructions = [INSTRUCTIONS, ...on.map((p) => p === "device" ? deviceText(device) : ABOUT[p]), work && WORK, talk && TALK,
+  const instructions = [INSTRUCTIONS, ...on.map((p) => p === "device" ? deviceText(device) : ABOUT[p]), work && WORK, talk && TALK, body.voice === true && "Сейчас голосовой звонок: ответ прочитают вслух. Отвечай одним-тремя короткими предложениями, без списков, ссылок и кода.",
     `Пользователя зовут ${user.login}.`, user.about && `Что пользователь просил учитывать: ${user.about}`, mode === 50 && RICH].filter(Boolean).join("\n");
 
   try {

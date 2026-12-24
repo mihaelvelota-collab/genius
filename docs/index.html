@@ -44,7 +44,7 @@ form{display:flex;align-items:flex-end;gap:8px;width:100%;max-width:720px;margin
 #modes{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;width:100%;max-width:720px;margin:0 auto 10px;pointer-events:auto}
 #modes div{display:flex;padding:3px;background:#0d0d0d;border:1px solid #555;border-radius:24px}#modes div button{padding:0 15px;font-size:15px;min-height:38px;border-radius:19px;color:#ccc}#modes div button:hover{color:#fff}#modes div button[aria-pressed=true]{background:#fff;color:#000}
 #modes p{flex-basis:100%;margin:0;font-size:14px;color:#ffb3be;text-shadow:0 0 6px #000}#modes p:empty,.desk #modes{display:none}
-.crew{background:#000d;padding-right:12px}.team{display:flex;flex-wrap:wrap;gap:12px 8px;margin:12px 0 4px;padding:0;list-style:none}.team li{display:grid;justify-items:center;gap:5px;width:78px;font-size:13px;line-height:1.2;color:#aaa;text-align:center}
+.crew{background:#000d;padding-right:12px}.team{display:flex;flex-wrap:wrap;gap:12px 8px;margin:12px 0 4px;padding:0;list-style:none}.team li{display:grid;justify-items:center;gap:5px;width:84px;font-size:13px;line-height:1.2;color:#aaa;text-align:center}
 .team i{position:relative;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;border:2px solid #555;font:700 17px/1 Arial,sans-serif;color:#aaa}
 .team .work{color:#fff}.team .work i{color:#fff;border-color:#333}.team .work i::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid transparent;border-top-color:#fff;border-right-color:#fff;animation:turn 1s linear infinite}
 .team .done{color:#fff}.team .done i{background:#2fae5b;border-color:#2fae5b;color:#fff}.team .fail i{border-color:#ff8a9b;color:#ff8a9b}
@@ -64,7 +64,10 @@ form:focus-within{border-color:#fff}
 textarea{flex:1;font:inherit;color:#fff;background:none;border:0;outline:0;resize:none;height:44px;max-height:150px;padding:9px 0}
 textarea::placeholder{color:#999}
 #go{flex:none;width:44px;height:44px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;padding:0}
-#go svg,#clip svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#ring{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:50%}#ring:hover{background:#2b2b2b}
+#call{width:100%;max-width:720px;margin:0 auto;padding:14px 16px;background:#0d0d0d;border:1px solid #555;border-radius:28px;pointer-events:auto;text-align:center}.calling #modes,.calling #form,.calling #tray{display:none}
+#call b{display:block;font-size:20px}#call p{margin:4px 0 12px;color:#bbb;font-size:15px;min-height:1.5em;overflow-wrap:anywhere}#call div{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}#call button{border:1px solid #555;border-radius:22px;padding:0 18px;font-size:15px}#call button.end{background:#d8344a;border-color:#d8344a}#call button.go{background:#fff;color:#000}
+#go svg,#clip svg,#ring svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 
 body{display:grid;grid-template-columns:270px minmax(0,1fr);height:100dvh}
@@ -123,8 +126,10 @@ dialog small{display:block;font-size:14px;line-height:1.4;color:#aaa}
 <section id="apps" aria-label="Рабочий стол"></section>
 <div id="tray"></div>
 <div id="modes"></div>
+<section id="call" aria-label="Звонок" hidden></section>
 <form id="form"><button id="clip" type="button" aria-label="Прикрепить файл"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><input id="file" type="file" multiple hidden>
 <textarea id="text" rows="1" maxlength="4000" placeholder="Спросите Genius" aria-label="Сообщение"></textarea>
+<button id="ring" type="button" aria-label="Звонок"><svg viewBox="0 0 24 24"><path d="M6.500 4h3l1.500 4-2 1.500a11 11 0 0 0 5.500 5.500l1.500-2 4 1.500v3a2 2 0 0 1-2 2A15.500 15.500 0 0 1 4.500 6a2 2 0 0 1 2-2z"/></svg></button>
 <button id="go" aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
 </main>
 <dialog id="box" aria-labelledby="boxt"></dialog>

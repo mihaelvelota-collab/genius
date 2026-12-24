@@ -2,7 +2,7 @@
 const $=i=>document.getElementById(i),root=document.body;
 const log=$('log'),text=$('text'),go=$('go'),arrow=go.innerHTML;
 const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n};
-let hist=[],ctl=null,files=[],apps=[],chats=[],chatId=null,me=null,reading=0;
+let call=null,hist=[],ctl=null,files=[],apps=[],chats=[],chatId=null,me=null,reading=0;
 const mem=(k,v)=>{try{return v===undefined?localStorage.getItem(k):v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{return null}};
 // Страница может открываться и с GitHub Pages, а функции всегда на Netlify.
 const hosted=/(^|\.)netlify\.app$/.test(location.hostname),API=hosted||location.hostname==='localhost'?'':'https://genius-sqrt-chat.netlify.app';
@@ -35,7 +35,7 @@ const twice=(label,ask,act)=>{let sure=false;const b=button(label,async()=>{if(!
 function login(){try{sessionStorage.setItem('genius-draft',text.value)}catch{}location.href='auth.html'}
 const COLORS=['#ffffff','#ff7a6b','#ffb347','#f4e04d','#5fd38a','#58c7f3','#8f9bff','#f08bd6'];
 function who(){pickers();$('user').firstChild.style.background=COLORS[me?.color]||'#fff';$('user').firstChild.textContent=me?[...me.login][0].toUpperCase():'?';$('user').lastChild.textContent=me?me.login:'Войти';$('hello').textContent=me?`Привет, ${me.login}! Чем помочь?`:'Привет! Чем помочь?'}
-function leave(){token=null;mem('genius-token',null);me=null;chats=[];apps=[];for(const k in pics){pics[k].then(URL.revokeObjectURL,()=>{});delete pics[k]}fresh();who();listChats();drawApps()}
+function leave(){call?.end();token=null;mem('genius-token',null);me=null;chats=[];apps=[];for(const k in pics){pics[k].then(URL.revokeObjectURL,()=>{});delete pics[k]}fresh();who();listChats();drawApps()}
 async function enter(profile,first){
   me=profile;
   let key;try{key=sessionStorage.getItem('genius-key');sessionStorage.removeItem('genius-key')}catch{} // название введено до входа
@@ -160,7 +160,7 @@ async function ask(q,sent){
   const bot=add({role:'assistant',content:'',wait:true});state(true);save();
   let fail='',tool=null;
   try{
-    const r=await api('/api/chat',{...post({messages,power:strength('chat'),device:DEVICE,mode:mode()}),signal:mine.signal}),rd=r.body.getReader(),dec=new TextDecoder();
+    const r=await api('/api/chat',{...post({messages,power:strength('chat'),device:DEVICE,mode:mode(),voice:!!call}),signal:mine.signal}),rd=r.body.getReader(),dec=new TextDecoder();
     let buf='';
     for(;;){const{done,value}=await rd.read();if(done)break;
       buf+=dec.decode(value,{stream:true});const rows=buf.split('\n');buf=rows.pop();
@@ -365,6 +365,62 @@ function points(){
         twice(`${day?'Продлить':'Включить'} · ${PRICE.day}`,`Списать ${PRICE.day}?`,async()=>{me=await(await api('/api/day',post({}))).json();who();points()}))]),note,button('Закрыть',()=>box.close(),'main'));
 }
 $('admin').addEventListener('click',()=>{location.href='admin.html'});
+
+/* звонок: голос распознаёт и озвучивает сам браузер */
+const Hear=window.SpeechRecognition||window.webkitSpeechRecognition,APPDESK=!!window.geniusDevice;
+const WAKE=/(?:^|\s)(?:(?:хей|хэй|эй|гей|хай|ей|окей|привет|hey|hi)[\s,]+)?(?:гениус|геніус|гениуз|джениус|дженіус|джиниус|genius)(?=$|[\s,.!?])[\s,.!?]*(.*)$/i;
+const SITES=[[/гугл|google/,'Гугл','https://www.google.com/'],[/ютуб|ютюб|youtube/,'Ютуб','https://www.youtube.com/'],[/телеграм|telegram/,'Телеграм','https://web.telegram.org/'],[/дискорд|discord/,'Дискорд','https://discord.com/app'],[/роблокс|roblox/,'Роблокс','https://www.roblox.com/'],[/вики|вікі|wikipedia/,'Википедию','https://www.wikipedia.org/'],[/переводчик|перекладач/,'переводчик','https://translate.google.com/'],[/карт[ыуи]|мапи|maps/,'карты','https://www.google.com/maps']];
+const T={ru:{code:'ru-RU',wait:'Скажите «Хей, Гениус»',on:'Слушаю',talk:'Говорю',think:'Думаю',open:'Открываю ',busy:'Я ещё отвечаю, подождите.',still:'Всё ещё работаю: ',free:'Сейчас я ничего не делаю.',bye:'Пока!',team:'Собираю команду.',press:' Нажмите кнопку на экране.'},
+  uk:{code:'uk-UA',wait:'Скажіть «Хей, Геніус»',on:'Слухаю',talk:'Говорю',think:'Думаю',open:'Відкриваю ',busy:'Я ще відповідаю, зачекайте.',still:'Все ще працюю: ',free:'Зараз я нічого не роблю.',bye:'Бувай!',team:'Збираю команду.',press:' Натисніть кнопку на екрані.'}};
+function ring(){
+  if(!me)return login();
+  if(!Hear||APPDESK||ANDROID)return dialog('Звонок',el('p',{textContent:'Здесь голос пока не работает. Откройте Genius в браузере Chrome или Edge.'}),button('Открыть в браузере',()=>{window.open('https://genius-sqrt-chat.netlify.app/','_blank','noopener');box.close()},'main'),button('Закрыть',()=>box.close()));
+  const c=call={lang:mem('genius-voice')==='uk'?'uk':'ru',mute:false,until:0,talking:0,job:null,told:Date.now(),fails:0,said:0},t=()=>T[c.lang];
+  const head=el('b'),line=el('p',{textContent:'Голос распознаёт сервис вашего браузера.'}),bar=el('div');head.setAttribute('role','status');
+  const show=()=>{head.textContent=c.mute?'Микрофон выключен':c.talking?t().talk+'…':window.busy?t().think+'…':Date.now()<c.until?t().on+'…':t().wait;
+    bar.replaceChildren(el('button',{type:'button',textContent:c.mute?'Включить микрофон':'Выключить микрофон',onclick:()=>{c.mute=!c.mute;c.mute?c.rec?.abort():listen();show()}}),
+      el('button',{type:'button',textContent:c.lang==='ru'?'Русский':'Українська',ariaLabel:'Язык звонка',onclick:()=>{c.lang=c.lang==='ru'?'uk':'ru';mem('genius-voice',c.lang);c.rec?.abort();show()}}),
+      el('button',{type:'button',className:'end',textContent:'Завершить',onclick:end}))};
+  // пока Genius говорит, микрофон не слушает, иначе он услышит сам себя
+  const tell=async s=>{
+    s=s.replace(/https?:\/\/\S+/g,'').trim();if(!s||call!==c)return;
+    const id=++c.said;c.talking=id;c.rec?.abort();speechSynthesis.cancel();show();
+    for(const bit of s.slice(0,900).match(/[^.!?\n]{1,180}(?:[.!?\n]+|\s|$)|\S{180}/g)||[]){if(call!==c||c.talking!==id)return;
+      await new Promise(ok=>{const u=new SpeechSynthesisUtterance(bit);u.lang=t().code;const v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-').startsWith(c.lang));if(v)u.voice=v;const stop=setTimeout(ok,3000+bit.length*130);u.onend=u.onerror=()=>{clearTimeout(stop);ok()};speechSynthesis.speak(u)})}
+    if(call!==c||c.talking!==id)return;c.talking=0;c.until=Date.now()+8000;show();listen()};
+  const working=()=>hist.findLast(m=>m.job);
+  const status=()=>{const m=working();if(!m)return window.busy?t().busy:t().free;const n=(m.steps||[]).filter(x=>x.state==='work').map(x=>DOING[x.name]||x.name);return n.length?t().still+n.join(', ')+'.':t().team};
+  async function command(q){
+    const l=q.toLowerCase();line.textContent=q;c.until=0;
+    if(/^(стоп|хватит|замолчи|досить|тихо)/.test(l)){speechSynthesis.cancel();return show()}
+    if(/^(пока|заверши|закончи|бувай|до свидания)(?=$|\s|,)/.test(l)){await tell(t().bye);return call===c&&end()}
+    if(/(как там|как дела с|что делаешь|что ты делаешь|долго ещё|долго еще|скоро|готово|як там|що робиш|довго ще)/.test(l)&&(working()||window.busy))return tell(status());
+    if(/^(открой|відкрий|включи|запусти)(?=\s)/.test(l)){const s=SITES.find(s=>s[0].test(l));if(s&&!/ и | і |потом|найди|знайди|введи/.test(l)){
+      const w=window.open(s[2],'_blank');if(w){try{w.opener=null}catch{}return tell(t().open+s[1])}
+      bar.prepend(el('button',{type:'button',className:'go',textContent:'Открыть '+s[1],onclick:()=>{window.open(s[2],'_blank','noopener');show()}}));line.textContent='Браузер закрыл новое окно. Разрешите всплывающие окна для Genius или нажмите кнопку.';return}}
+    if(window.busy)return tell(t().busy);
+    if(mode()!=='work'&&/(сдела|созда|зроб|створ)/.test(l)&&/(сайт|игр|(^|\s)гр[уаи](\s|$)|приложен|додат|застосун)/.test(l)){mem('genius-mode','work');mem('genius-crew',null);modes()}
+    const done=ask(q,[]);show();await done;if(call!==c)return;
+    const m=hist.at(-1);if(m?.role==='assistant'){c.job=m.job?m:null;c.told=Date.now();await tell(m.content+(m.act?t().press:''))}
+  }
+  function heard(s){
+    s=s.trim();if(!s||c.talking||c.mute)return;const w=WAKE.exec(s);
+    if(w){if(w[1].trim())return command(w[1].trim());return tell(t().on)}
+    if(Date.now()<c.until)command(s)}
+  function listen(){
+    if(call!==c||c.mute||c.talking||c.rec)return;
+    const r=c.rec=new Hear;r.lang=t().code;r.continuous=true;r.interimResults=true;
+    r.onresult=e=>{c.fails=0;for(let i=e.resultIndex;i<e.results.length;i++){const s=e.results[i][0].transcript;if(e.results[i].isFinal)heard(s);else if(!c.talking){line.textContent=s;if(Date.now()<c.until)c.until=Date.now()+4000}}};
+    r.onerror=e=>{if(call!==c)return;if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){c.mute=true;show();line.textContent=e.error==='audio-capture'?'Микрофон не найден.':'Разрешите микрофон: значок слева от адреса сайта.'}else if(e.error!=='no-speech'&&e.error!=='aborted'&&++c.fails>4){c.mute=true;show();line.textContent='Не получается распознать голос. Проверьте интернет или откройте Genius в Chrome.'}};
+    r.onend=()=>{if(c.rec===r)c.rec=null;setTimeout(listen,300+c.fails*700)}; // браузер сам останавливает запись каждую минуту
+    try{r.start()}catch{c.rec=null}}
+  function end(){if(call!==c)return;call=null;clearInterval(c.tick);c.rec?.abort();speechSynthesis.cancel();$('call').hidden=true;root.classList.remove('calling');layout();$('ring').focus()}
+  c.end=end;c.tick=setInterval(()=>{if(!c.talking&&!line.isConnected)return end();
+    if(c.job&&!c.talking){if(!hist.includes(c.job))c.job=null;else if(!c.job.job){const m=c.job;c.job=null;tell(m.content)}else if(Date.now()-c.told>45000&&Date.now()>c.until){c.told=Date.now();tell(status())}}
+    else if(!c.talking&&!c.mute&&!bar.querySelector('.go')){const h=window.busy?t().think+'…':Date.now()<c.until?t().on+'…':t().wait;if(head.textContent!==h)head.textContent=h}},1000);
+  $('call').replaceChildren(head,line,bar);$('call').hidden=false;root.classList.add('calling');root.classList.remove('desk');show();layout();speechSynthesis.getVoices();listen();
+}
+$('ring').addEventListener('click',ring);
 
 who();listChats();drawApps();layout();
 let first=false;try{first=sessionStorage.getItem('genius-first')==='1';sessionStorage.removeItem('genius-first');text.value=sessionStorage.getItem('genius-draft')||'';sessionStorage.removeItem('genius-draft');fit()}catch{}

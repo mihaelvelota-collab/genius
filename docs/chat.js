@@ -367,16 +367,22 @@ function points(){
 $('admin').addEventListener('click',()=>{location.href='admin.html'});
 
 /* звонок: голос распознаёт и озвучивает сам браузер */
-const Hear=window.SpeechRecognition||window.webkitSpeechRecognition,APPDESK=!!window.geniusDevice;
+const APPDESK=!!window.geniusDevice,EAR=window.geniusVoice;
+// в программе для компьютера слушает и говорит отдельное окошко, здесь только переходник к нему
+class Ear{start(){Ear.now=this;EAR.send({listen:true,lang:this.lang})}abort(){if(Ear.now===this)Ear.now=null;EAR.send({listen:false});setTimeout(()=>this.onend?.())}
+  static got(m){if(m.spoken){Ear.done?.(m.spoken);return}if(m.closed)return call?.end();if(m.error){const r=Ear.now;Ear.now=null;r?.onerror?.({error:m.error});return r?.onend?.()}if(m.hear)Ear.now?.onresult?.({resultIndex:0,results:[Object.assign([{transcript:m.hear}],{isFinal:m.final})]})}}
+const Hear=EAR?Ear:window.SpeechRecognition||window.webkitSpeechRecognition;
+const PROGRAMS=[[/майнкрафт|minecraft/,'Minecraft'],[/стим|steam/,'Steam'],[/дискорд|discord/,'Discord'],[/роблокс|roblox/,'Roblox'],[/хром|chrome/,'Google Chrome'],[/опера|opera/,'Opera'],[/телеграм|telegram/,'Telegram'],[/обс|obs/,'OBS Studio'],[/геометри|geometry/,'Geometry Dash']];
 const WAKE=/(?:^|\s)(?:(?:хей|хэй|эй|гей|хай|ей|окей|привет|hey|hi)[\s,]+)?(?:гениус|геніус|гениуз|джениус|дженіус|джиниус|genius)(?=$|[\s,.!?])[\s,.!?]*(.*)$/i;
 const SITES=[[/гугл|google/,'Гугл','https://www.google.com/'],[/ютуб|ютюб|youtube/,'Ютуб','https://www.youtube.com/'],[/телеграм|telegram/,'Телеграм','https://web.telegram.org/'],[/дискорд|discord/,'Дискорд','https://discord.com/app'],[/роблокс|roblox/,'Роблокс','https://www.roblox.com/'],[/вики|вікі|wikipedia/,'Википедию','https://www.wikipedia.org/'],[/переводчик|перекладач/,'переводчик','https://translate.google.com/'],[/карт[ыуи]|мапи|maps/,'карты','https://www.google.com/maps']];
 const T={ru:{code:'ru-RU',wait:'Скажите «Хей, Гениус»',on:'Слушаю',talk:'Говорю',think:'Думаю',open:'Открываю ',busy:'Я ещё отвечаю, подождите.',still:'Всё ещё работаю: ',free:'Сейчас я ничего не делаю.',bye:'Пока!',team:'Собираю команду.',press:' Нажмите кнопку на экране.'},
   uk:{code:'uk-UA',wait:'Скажіть «Хей, Геніус»',on:'Слухаю',talk:'Говорю',think:'Думаю',open:'Відкриваю ',busy:'Я ще відповідаю, зачекайте.',still:'Все ще працюю: ',free:'Зараз я нічого не роблю.',bye:'Бувай!',team:'Збираю команду.',press:' Натисніть кнопку на екрані.'}};
-function ring(){
-  if(!me)return login();
-  if(!Hear||APPDESK||ANDROID)return dialog('Звонок',el('p',{textContent:'Здесь голос пока не работает. Откройте Genius в браузере Chrome или Edge.'}),button('Открыть в браузере',()=>{window.open('https://genius-sqrt-chat.netlify.app/','_blank','noopener');box.close()},'main'),button('Закрыть',()=>box.close()));
+async function ring(){
+  if(!me)return login();if(call)return;
+  if(!Hear||ANDROID||(APPDESK&&!EAR))return dialog('Звонок',el('p',{textContent:'Здесь голос пока не работает. Откройте Genius в браузере Chrome или Edge.'}),button('Открыть в браузере',()=>{window.open('https://genius-sqrt-chat.netlify.app/','_blank','noopener');box.close()},'main'),button('Закрыть',()=>box.close()));
+  if(EAR){$('ring').disabled=true;const bad=await EAR.start(Ear.got).catch(e=>say(e));$('ring').disabled=false;if(bad)return dialog('Звонок',el('p',{textContent:bad}),button('Закрыть',()=>box.close(),'main'))}
   const c=call={lang:mem('genius-voice')==='uk'?'uk':'ru',mute:false,until:0,talking:0,job:null,told:Date.now(),fails:0,said:0},t=()=>T[c.lang];
-  const head=el('b'),line=el('p',{textContent:'Голос распознаёт сервис вашего браузера.'}),bar=el('div');head.setAttribute('role','status');
+  const head=el('b'),line=el('p',{textContent:EAR?'Открылось маленькое окошко: разрешите в нём микрофон и не закрывайте его.':'Голос распознаёт сервис вашего браузера.'}),bar=el('div');head.setAttribute('role','status');
   const show=()=>{head.textContent=c.mute?'Микрофон выключен':c.talking?t().talk+'…':window.busy?t().think+'…':Date.now()<c.until?t().on+'…':t().wait;
     bar.replaceChildren(el('button',{type:'button',textContent:c.mute?'Включить микрофон':'Выключить микрофон',onclick:()=>{c.mute=!c.mute;c.mute?c.rec?.abort():listen();show()}}),
       el('button',{type:'button',textContent:c.lang==='ru'?'Русский':'Українська',ariaLabel:'Язык звонка',onclick:()=>{c.lang=c.lang==='ru'?'uk':'ru';mem('genius-voice',c.lang);c.rec?.abort();show()}}),
@@ -385,6 +391,7 @@ function ring(){
   const tell=async s=>{
     s=s.replace(/https?:\/\/\S+/g,'').trim();if(!s||call!==c)return;
     const id=++c.said;c.talking=id;c.rec?.abort();speechSynthesis.cancel();show();
+    if(EAR){EAR.send({say:s.slice(0,900),id,lang:t().code});await new Promise(ok=>{const stop=setTimeout(ok,8000+s.length*130);Ear.done=n=>{if(n===id){clearTimeout(stop);ok()}}})}else
     for(const bit of s.slice(0,900).match(/[^.!?\n]{1,180}(?:[.!?\n]+|\s|$)|\S{180}/g)||[]){if(call!==c||c.talking!==id)return;
       await new Promise(ok=>{const u=new SpeechSynthesisUtterance(bit);u.lang=t().code;const v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-').startsWith(c.lang));if(v)u.voice=v;const stop=setTimeout(ok,3000+bit.length*130);u.onend=u.onerror=()=>{clearTimeout(stop);ok()};speechSynthesis.speak(u)})}
     if(call!==c||c.talking!==id)return;c.talking=0;c.until=Date.now()+8000;show();listen()};
@@ -392,10 +399,13 @@ function ring(){
   const status=()=>{const m=working();if(!m)return window.busy?t().busy:t().free;const n=(m.steps||[]).filter(x=>x.state==='work').map(x=>DOING[x.name]||x.name);return n.length?t().still+n.join(', ')+'.':t().team};
   async function command(q){
     const l=q.toLowerCase();line.textContent=q;c.until=0;
-    if(/^(стоп|хватит|замолчи|досить|тихо)/.test(l)){speechSynthesis.cancel();return show()}
+    if(/^(стоп|хватит|замолчи|досить|тихо)/.test(l)){EAR?.send({quiet:true});speechSynthesis.cancel();return show()}
     if(/^(пока|заверши|закончи|бувай|до свидания)(?=$|\s|,)/.test(l)){await tell(t().bye);return call===c&&end()}
     if(/(как там|как дела с|что делаешь|что ты делаешь|долго ещё|долго еще|скоро|готово|як там|що робиш|довго ще)/.test(l)&&(working()||window.busy))return tell(status());
-    if(/^(открой|відкрий|включи|запусти)(?=\s)/.test(l)){const s=SITES.find(s=>s[0].test(l));if(s&&!/ и | і |потом|найди|знайди|введи/.test(l)){
+    if(/^(открой|відкрий|включи|запусти)(?=\s)/.test(l)){
+      if(APPDESK){const p=PROGRAMS.find(p=>p[0].test(l));if(p&&!/ и | і |потом/.test(l)){const r=await window.geniusDevice.run('open_app',p[1]);if(call!==c)return;if(/^Открыто/.test(r))return tell(t().open+p[1])}}
+      const s=SITES.find(s=>s[0].test(l));if(s&&!/ и | і |потом|найди|знайди|введи/.test(l)){
+      if(APPDESK){await window.geniusDevice.run('open_url',s[2]);return tell(t().open+s[1])}
       const w=window.open(s[2],'_blank');if(w){try{w.opener=null}catch{}return tell(t().open+s[1])}
       bar.prepend(el('button',{type:'button',className:'go',textContent:'Открыть '+s[1],onclick:()=>{window.open(s[2],'_blank','noopener');show()}}));line.textContent='Браузер закрыл новое окно. Разрешите всплывающие окна для Genius или нажмите кнопку.';return}}
     if(window.busy)return tell(t().busy);
@@ -411,10 +421,10 @@ function ring(){
     if(call!==c||c.mute||c.talking||c.rec)return;
     const r=c.rec=new Hear;r.lang=t().code;r.continuous=true;r.interimResults=true;
     r.onresult=e=>{c.fails=0;for(let i=e.resultIndex;i<e.results.length;i++){const s=e.results[i][0].transcript;if(e.results[i].isFinal)heard(s);else if(!c.talking){line.textContent=s;if(Date.now()<c.until)c.until=Date.now()+4000}}};
-    r.onerror=e=>{if(call!==c)return;if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){c.mute=true;show();line.textContent=e.error==='audio-capture'?'Микрофон не найден.':'Разрешите микрофон: значок слева от адреса сайта.'}else if(e.error!=='no-speech'&&e.error!=='aborted'&&++c.fails>4){c.mute=true;show();line.textContent='Не получается распознать голос. Проверьте интернет или откройте Genius в Chrome.'}};
+    r.onerror=e=>{if(call!==c)return;if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){c.mute=true;show();line.textContent=e.error==='audio-capture'?'Микрофон не найден.':EAR?'Разрешите микрофон в маленьком окошке и нажмите «Включить микрофон».':'Разрешите микрофон: значок слева от адреса сайта.'}else if(e.error!=='no-speech'&&e.error!=='aborted'&&++c.fails>4){c.mute=true;show();line.textContent='Не получается распознать голос. Проверьте интернет'+(EAR?'.':' или откройте Genius в Chrome.')}};
     r.onend=()=>{if(c.rec===r)c.rec=null;setTimeout(listen,300+c.fails*700)}; // браузер сам останавливает запись каждую минуту
     try{r.start()}catch{c.rec=null}}
-  function end(){if(call!==c)return;call=null;clearInterval(c.tick);c.rec?.abort();speechSynthesis.cancel();$('call').hidden=true;root.classList.remove('calling');layout();$('ring').focus()}
+  function end(){if(call!==c)return;call=null;clearInterval(c.tick);c.rec?.abort();EAR?.stop();speechSynthesis.cancel();$('call').hidden=true;root.classList.remove('calling');layout();$('ring').focus()}
   c.end=end;c.tick=setInterval(()=>{if(!c.talking&&!line.isConnected)return end();
     if(c.job&&!c.talking){if(!hist.includes(c.job))c.job=null;else if(!c.job.job){const m=c.job;c.job=null;tell(m.content)}else if(Date.now()-c.told>45000&&Date.now()>c.until){c.told=Date.now();tell(status())}}
     else if(!c.talking&&!c.mute&&!bar.querySelector('.go')){const h=window.busy?t().think+'…':Date.now()<c.until?t().on+'…':t().wait;if(head.textContent!==h)head.textContent=h}},1000);

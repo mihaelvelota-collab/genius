@@ -1,19 +1,25 @@
-const { app, BrowserWindow, ipcMain, Menu, net, session, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, session, shell } = require("electron");
 const path = require("node:path");
-const { device } = require("./device.js");
-const HOME = "https://mihaelvelota-collab.github.io/genius/", SPARE = "https://genius-sqrt-chat.netlify.app/";
-const ours = (u) => typeof u === "string" && (u.startsWith(HOME) || u.startsWith(SPARE));
+const { device } = require("./device.js"), voice = require("./voice.js"), { prepare } = require("./site.js");
+const SITE = "https://genius-sqrt-chat.netlify.app/", PAGES = app.isPackaged ? path.join(process.resourcesPath, "site") : path.join(__dirname, "../docs");
+const ours = (u) => typeof u === "string" && u.startsWith(SITE);
 const web = (u) => /^https:\/\//.test(u);
 let win;
 
-// основная страница на GitHub Pages; если её нет, открываем ту же на Netlify
+let ready; // один раз за запуск решаем, чьи страницы новее: сайта или программы
 async function start() {
-  const ok = await net.fetch(HOME, { method: "HEAD", signal: AbortSignal.timeout(8000) }).then((r) => r.ok, () => false);
-  win.loadURL(ok ? HOME : SPARE).catch(() => {});
+  await (ready ??= prepare(SITE, PAGES));
+  win.loadURL(SITE).catch(() => {});
 }
+const mine = (e) => e.senderFrame && e.senderFrame === e.sender.mainFrame && ours(e.senderFrame.url);
+ipcMain.handle("voice", async (e, what, m) => {
+  if (!mine(e)) throw new Error("denied");
+  if (what === "start") return voice.start(app.getPath("userData"), (x) => { if (!e.sender.isDestroyed()) e.sender.send("voice", x); });
+  if (what === "send") voice.send(m); else voice.stop();
+});
 // управлять компьютером может только сама страница Genius, не вложенные в неё приложения
 ipcMain.handle("device", async (e, action, value) => {
-  if (!e.senderFrame || e.senderFrame !== e.sender.mainFrame || !ours(e.senderFrame.url)) throw new Error("denied");
+  if (!mine(e)) throw new Error("denied");
   try { return await device(action, value); } catch (err) { console.error(err); return "Не получилось выполнить"; }
 });
 
@@ -24,6 +30,8 @@ function open() {
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, "preload.js") },
   });
   start();
+  win.webContents.on("did-start-navigation", (d) => { if (d.isMainFrame && !d.isSameDocument) voice.stop(); });
+  win.on("closed", () => voice.stop());
   // нет интернета: показываем страницу с кнопкой повтора
   win.webContents.on("did-fail-load", (_e, code, _d, _url, main) => { if (main && code !== -3) win.loadFile("offline.html"); });
   // чужие ссылки открываются в обычном браузере, а не внутри приложения
@@ -44,5 +52,5 @@ else {
     open();
     app.on("activate", () => { if (!BrowserWindow.getAllWindows().length) open(); });
   });
-  app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
+  app.on("window-all-closed", () => { voice.stop(); if (process.platform !== "darwin") app.quit(); });
 }

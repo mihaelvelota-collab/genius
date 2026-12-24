@@ -89,7 +89,7 @@ export default async (req: Request) => {
     job.status = "error";
     job.error = err?.code === "moderation_blocked" || err?.status === 400
       ? "GPT отказался это делать. Попробуйте описать иначе." : "Не получилось создать. Лимит не потрачен, попробуйте ещё раз.";
-    await release(job.kind, job.at).catch(console.error);
+    await release(job.kind, job.at, job.uid, job.pro).catch(console.error);
   }
   await s.setJSON(key, job);
 };

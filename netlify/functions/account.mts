@@ -1,9 +1,9 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Config } from "@netlify/functions";
-import { auth, codeOk, creatorOk, fail, getUser, hashPassword, LOCKED, open, passwordOk, PLUGINS, store, token, type User, userId } from "../lib/common.mts";
+import { auth, creatorOk, fail, getUser, hashPassword, isPro, LOCKED, open, passwordOk, PLUGINS, store, takeSignup, token, type User, userId } from "../lib/common.mts";
 import { googleId } from "../lib/google.mts";
 
-const profile = (u: User) => ({ login: u.login, about: u.about, plugins: u.plugins, color: u.color ?? 0, google: !!u.google });
+const profile = (u: User) => ({ login: u.login, about: u.about, plugins: u.plugins, color: u.color ?? 0, google: !!u.google, pro: isPro(u) });
 // чей это Google: ссылка хранится отдельно и считается, только если аккаунт её подтверждает
 async function byGoogle(g: string) {
   const id = await store().get(`google/${g}`, { type: "text" }), u = id ? await getUser(id) : null;
@@ -91,7 +91,9 @@ export default open(async (req) => {
   if (what === "creator") {
     if (await tooMany("creator", 15, false)) return fail(WAIT, 429);
     if (!creatorOk(b?.name)) { await tooMany("creator", 15, true); return fail("Такого творца нет.", 401); }
-    return Response.json({ code: process.env.ACCESS_CODE }, { headers: { "cache-control": "no-store" } });
+    const u = await auth(req); // вошедшему сразу открываем полный доступ, остальным после входа
+    if (u && !isPro(u)) { u.pro = true; await s.setJSON(`user/${u.id}`, u); }
+    return Response.json(u ? profile(u) : { login: null });
   }
 
   const linked = what === "recover" && g ? await byGoogle(g) : null;
@@ -102,11 +104,11 @@ export default open(async (req) => {
   const id = userId(login);
 
   if (what === "register") {
-    if (await tooMany("code", 30, false)) return fail(WAIT, 429);
-    if (!codeOk(b.code)) { await tooMany("code", 30, true); return fail("Код доступа не подходит.", 401); }
     if (g && (await byGoogle(g))) return fail(BUSY, 409);
+    if (await getUser(id)) return fail("Такое имя уже занято.", 409);
+    if (await takeSignup()) return fail("Сегодня зарегистрировалось слишком много людей. Попробуйте завтра.", 429);
     const salt = randomBytes(16).toString("hex"), recovery = newRecovery();
-    const u: User = { id, login, salt, hash: await hashPassword(password, salt), color: color(b.color), recovery: recoveryHash(recovery), google: g ?? undefined, about: "", plugins: ["images", "apps", "device"] };
+    const u: User = { id, login, salt, hash: await hashPassword(password, salt), color: color(b.color), recovery: recoveryHash(recovery), google: g ?? undefined, pro: false, about: "", plugins: ["images", "apps", "device"] };
     if (!(await s.setJSON(`user/${id}`, u, { onlyIfNew: true })).modified) return fail("Такое имя уже занято.", 409);
     if (g) await s.set(`google/${g}`, id);
     await s.set("owner", id, { onlyIfNew: true });

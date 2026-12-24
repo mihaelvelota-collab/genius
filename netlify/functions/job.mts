@@ -1,5 +1,5 @@
 import type { Config } from "@netlify/functions";
-import { auth, fail, ID, type Job, LIMITS, LOCKED, open, power, release, short, store, take } from "../lib/common.mts";
+import { auth, fail, ID, isPro, type Job, LOCKED, open, power, release, short, store, take, waitText } from "../lib/common.mts";
 
 const text = (s: unknown, max: number) => (typeof s === "string" ? s.trim().slice(0, max) : "");
 
@@ -19,16 +19,17 @@ export default open(async (req, context) => {
   const b = await req.json().catch(() => null);
   const kind = b?.kind;
   if (kind !== "image" && kind !== "app") return fail("Неизвестная задача.", 400);
-  const job: Job = { id: crypto.randomUUID(), uid: user.id, kind, at: Date.now(), status: "work", power: power(b.power), prompt: text(b.prompt, 6000),
+  const pro = isPro(user);
+  const job: Job = { id: crypto.randomUUID(), uid: user.id, kind, at: Date.now(), status: "work", pro, power: pro ? power(b.power) : 1, prompt: text(b.prompt, 6000),
     name: text(b.name, 24), size: text(b.size, 12), icon: text(b.icon, 1500) };
   if (!job.prompt || (kind === "app" && !job.name)) return fail("Не хватает описания.", 400);
 
   const poor = job.power === 50 ? await short("make", kind === "app" ? 25_000 : 12_000) : null;
   if (poor) return fail(poor, 429);
-  const wait = await take(kind, job.at);
+  const wait = await take(kind, job.at, user.id, pro);
   if (wait) {
-    const m = Math.ceil(wait / 60_000), l = LIMITS[kind];
-    return fail(`Лимит: ${kind === "image" ? `${l.max} картинки за 30 минут` : `${l.max} приложение за 5 минут`}. Подождите ещё ${m} мин., а переписываться можно дальше.`, 429);
+    const what = pro ? (kind === "image" ? "2 картинки за 30 минут" : "1 приложение за 5 минут") : `на сегодня бесплатные ${kind === "image" ? "картинки" : "приложения"} закончились`;
+    return fail(`Лимит: ${what}. Следующий раз через ${waitText(wait)}, а переписываться можно дальше.`, 429);
   }
   try {
     await s.setJSON(`job/${job.id}`, job);
@@ -38,7 +39,7 @@ export default open(async (req, context) => {
     if (!r.ok) throw new Error(`work ${r.status}`);
   } catch (err) {
     console.error(err);
-    await release(kind, job.at).catch(console.error);
+    await release(kind, job.at, user.id, pro).catch(console.error);
     return fail("Не получилось начать. Попробуйте ещё раз.", 502);
   }
   return Response.json({ id: job.id });

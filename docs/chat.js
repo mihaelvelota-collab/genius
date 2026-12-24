@@ -13,7 +13,7 @@ const down=()=>{log.scrollTop=log.scrollHeight};
 
 async function api(path,opt={}){
   const used=token,r=await fetch(API+path,{...opt,headers:{...opt.headers,...(used?{authorization:'Bearer '+used}:{})}});
-  if(r.status===401&&!/login|register/.test(path)){if(used===token&&used)leave();login();throw new Error('Войдите в аккаунт.')}
+  if(r.status===401&&!/login|register|creator/.test(path)){if(used===token&&used)leave();login();throw new Error('Войдите в аккаунт.')}
   if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||(r.status===429?'Слишком много запросов. Подождите минуту.':'Сервер сейчас не отвечает. Попробуйте ещё раз.'));
   return r;
 }
@@ -34,10 +34,13 @@ const twice=(label,ask,act)=>{let sure=false;const b=button(label,async()=>{if(!
 // вход и регистрация живут на отдельной странице; набранный текст дождётся возвращения
 function login(){try{sessionStorage.setItem('genius-draft',text.value)}catch{}location.href='auth.html'}
 const COLORS=['#ffffff','#ff7a6b','#ffb347','#f4e04d','#5fd38a','#58c7f3','#8f9bff','#f08bd6'];
-function who(){$('user').firstChild.style.background=COLORS[me?.color]||'#fff';$('user').firstChild.textContent=me?[...me.login][0].toUpperCase():'?';$('user').lastChild.textContent=me?me.login:'Войти';$('hello').textContent=me?`Привет, ${me.login}! Чем помочь?`:'Привет! Чем помочь?'}
+function who(){pickers();$('user').firstChild.style.background=COLORS[me?.color]||'#fff';$('user').firstChild.textContent=me?[...me.login][0].toUpperCase():'?';$('user').lastChild.textContent=me?me.login:'Войти';$('hello').textContent=me?`Привет, ${me.login}! Чем помочь?`:'Привет! Чем помочь?'}
 function leave(){token=null;mem('genius-token',null);me=null;chats=[];apps=[];for(const k in pics){pics[k].then(URL.revokeObjectURL,()=>{});delete pics[k]}fresh();who();listChats();drawApps()}
 async function enter(profile,first){
-  me=profile;who();
+  me=profile;
+  let key;try{key=sessionStorage.getItem('genius-key');sessionStorage.removeItem('genius-key')}catch{} // название введено до входа
+  if(key&&!me.pro)try{me=await(await api('/api/creator',post({name:key}))).json()}catch{}
+  who();
   if(first)try{ // переписка, которая хранилась только на этом устройстве
     const old=JSON.parse(mem('sqrt-chat')||'[]').filter(m=>m&&typeof m.content==='string'&&m.content).map(({job,wait,...m})=>m);
     if(old.length&&!hist.length){await api('/api/chat/'+crypto.randomUUID(),post({title:title(old),messages:old},'PUT'));mem('sqrt-chat',null)}
@@ -45,6 +48,7 @@ async function enter(profile,first){
   await Promise.all([loadChats(),loadApps()]);
 }
 
+const pickers=()=>queueMicrotask(()=>{if(chipPick)chipPick.show();photoPick.show()});
 /* чаты */
 const title=l=>(l.find(m=>m.role==='user')?.content||'Новый чат').replace(/\s+/g,' ').slice(0,60);
 // содержимое файлов не сохраняется, только имена и маленькие превью последних фото
@@ -99,13 +103,13 @@ function settings(){
       twice('Удалить все чаты','Точно удалить все чаты?',async()=>{fresh();await saving;for(const c of[...chats]){await api('/api/chat/'+c.id,{method:'DELETE'});chats=chats.filter(o=>o!==c)}listChats();box.close()}),
       twice('Удалить аккаунт','Точно? Чаты и приложения пропадут',async()=>{await saving;await api('/api/me',{method:'DELETE'});box.close();leave()}),button('Закрыть',()=>box.close())));
 }
-const PLUGINS=[['images','Картинки','Рисует по описанию, до 2 за 30 минут'],['apps','Игры и приложения','Делает и ставит на рабочий стол Genius, 1 за 5 минут'],
+const PLUGINS=[['images','Картинки','Рисует по описанию, качество выбирает кнопка «Точность»'],['apps','Игры и приложения','Делает и ставит на рабочий стол Genius'],
   ['device','Управление устройством',{web:'Сейчас умеет открывать сайты. Чтобы запускать программы и менять громкость, поставьте Genius из раздела Downloads. На iPad и iPhone Apple это не разрешает',android:'Открывает приложения и сайты, ставит будильник и таймер, меняет громкость, включает фонарик'}[DEVICE]||'Открывает программы и сайты, меняет громкость, блокирует экран'],
   ['search','Поиск в интернете','Свежие новости, погода, цены. Тратит больше кредитов']];
 function plugins(){
   if(!me)return login();
   const note=el('p',{className:'bad'});
-  dialog('Плагины',...PLUGINS.map(([id,n,d])=>row(n,d,me.plugins.includes(id),async i=>{note.textContent='';i.disabled=true;
+  dialog('Плагины',...PLUGINS.map(([id,n,d])=>row(n,id==='search'&&!me.pro?FULL:d,me.plugins.includes(id)&&(id!=='search'||me.pro),async i=>{note.textContent='';if(id==='search'&&!me.pro){i.checked=false;return}i.disabled=true;
     try{await profile({plugins:i.checked?[...me.plugins,id]:me.plugins.filter(p=>p!==id)})}catch(e){note.textContent=say(e)}
     i.checked=!!me?.plugins.includes(id);i.disabled=false})),note,button('Готово',()=>box.close(),'main'));
 }
@@ -148,7 +152,7 @@ async function ask(q,sent){
   const bot=add({role:'assistant',content:'',wait:true});state(true);save();
   let fail='',tool=null;
   try{
-    const r=await api('/api/chat',{...post({messages,power,device:DEVICE}),signal:mine.signal}),rd=r.body.getReader(),dec=new TextDecoder();
+    const r=await api('/api/chat',{...post({messages,power:strength('chat'),device:DEVICE}),signal:mine.signal}),rd=r.body.getReader(),dec=new TextDecoder();
     let buf='';
     for(;;){const{done,value}=await rd.read();if(done)break;
       buf+=dec.decode(value,{stream:true});const rows=buf.split('\n');buf=rows.pop();
@@ -172,7 +176,7 @@ async function start(m,{tool,args}){
   if(tool==='device'){m.act={action:String(args.action),value:String(args.value??'')};m.content||='Нажмите, чтобы выполнить.';return}
   const kind=tool==='create_app'?'app':'image';
   if(!m.content)m.content=kind==='app'?`Делаю «${args.name}».`:'Рисую картинку.';
-  try{const r=await api('/api/job',post({kind,...args,power}));m.job={id:(await r.json()).id,kind,name:args.name};watch(m)}
+  try{const r=await api('/api/job',post({kind,...args,power:strength(kind)}));m.job={id:(await r.json()).id,kind,name:args.name};watch(m)}
   catch(e){m.content=say(e);m.err=true}
 }
 async function watch(m){
@@ -217,7 +221,7 @@ function hide(){$('view').hidden=true;$('body').replaceChildren();back?.focus?.(
 $('close').addEventListener('click',hide);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!box.open)window.geniusBack()});
 // кнопка «Назад» в приложении для Android: закрывает окно или меню и сообщает, было ли что закрывать
-window.geniusBack=()=>{if(box.open)return box.close(),true;if(!$('view').hidden)return hide(),true;if(root.classList.contains('menu'))return root.classList.remove('menu'),true;if($('modes')&&!$('modes').hidden)return $('modes').hidden=true;if(root.classList.contains('desk'))return $('desk').click(),true;return false};
+window.geniusBack=()=>{if(box.open)return box.close(),true;if(!$('view').hidden)return hide(),true;if(root.classList.contains('menu'))return root.classList.remove('menu'),true;const m=document.querySelector('.modes:not([hidden])');if(m)return m.hidden=true;if(root.classList.contains('desk'))return $('desk').click(),true;return false};
 async function showImage(id){
   let src;try{src=await pic(id)}catch{return}
   view('Картинка',el('img',{src,alt:'Картинка от Genius'}),'Сохранить',()=>{ANDROID?location.href='genius://save?id='+encodeURIComponent(id)+'&token='+encodeURIComponent(token):el('a',{href:src,download:'genius.jpg'}).click()})}
@@ -291,25 +295,33 @@ $('user').addEventListener('click',()=>{root.classList.remove('menu');me?setting
 $('downloads').addEventListener('click',()=>{location.href='download.html'});
 $('burger').addEventListener('click',()=>root.classList.add('menu'));$('shade').addEventListener('click',()=>root.classList.remove('menu'));
 
-/* режимы Chip, только на компьютере */
+/* Chip (сила ответов, на компьютере) и точность фото (везде) */
 const chip=n=>{const p=[];for(let i=0;i<5;i++){const a=17.5+i*5.8;for(const[x,y,w,h]of[[a,2,3,8],[a,50,3,8],[2,a,8,3],[50,a,8,3]])p.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx=".6" fill="#f2f0ee"/>`)}
   return `<svg viewBox="0 0 60 60" aria-hidden="true">${p.join('')}<rect x="10.5" y="10.5" width="39" height="39" rx="4.5" fill="#444749" stroke="#6a6d70"/><rect x="14.5" y="14.5" width="31" height="31" rx="1.5" fill="#484b4e" stroke="#37393b"/><path d="M39 16h5v5z" fill="#a4d02a"/>${n?`<text x="30" y="37" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="${n>9?17:20}" fill="#dedbd8">${n}</text>`:''}</svg>`};
 const PC=!/Android|iPhone|iPad|iPod/.test(navigator.userAgent)&&!(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
-const MODES=[[1,'Быстрый','Простые ответы и картинки, почти не тратит кредиты'],[25,'Обычный','Хорошие ответы, картинки и приложения'],[50,'Максимум','Самые красивые картинки, игры и сайты']];
-let power=25;
-if(PC){
-  try{const p=+localStorage.getItem('genius-power');if(MODES.some(m=>m[0]===p))power=p}catch{}
-  const b=el('button',{id:'chip',type:'button',innerHTML:chip()+'<span>Chip</span>'}),menu=el('div',{id:'modes',hidden:true});
-  b.setAttribute('aria-expanded','false');menu.setAttribute('role','group');menu.setAttribute('aria-label','Режим Chip');
-  document.querySelector('header').append(b);$('main').append(menu);
-  const left=el('p',{id:'left'});
-  const draw=()=>{menu.replaceChildren(...MODES.map(([n,t,d])=>{const o=el('button',{type:'button',innerHTML:chip(n),onclick:()=>{power=n;try{localStorage.setItem('genius-power',n)}catch{}open(false)}},el('span',{},el('b',{textContent:t}),el('small',{textContent:d})));o.setAttribute('aria-pressed',n===power);return o}),left)};
-  const open=async on=>{menu.hidden=!on;b.setAttribute('aria-expanded',on);if(!on)return b.focus();draw();left.textContent='Режим 50: считаю остаток…';
-    try{const j=await(await api('/api/power')).json(),m=j.reset?Math.max(1,Math.ceil((j.reset-Date.now())/6e4)):0;
-      const f=n=>n.toLocaleString('ru'),per=j.half/30;left.textContent=`Режим 50. На сообщения: ${f(j.chat)} из ${f(j.half)} токенов, хватит минимум на ${Math.floor(j.chat/Math.floor(per))}. На картинки и приложения: ${f(j.make)} из ${f(j.half)}`+(m?`. Обновится через ${m/60|0} ч ${m%60} мин`:'. Запас на 5 часов')}catch(e){left.textContent=say(e)}};
+const FULL='Закрыто. Подсказка, как открыть, спрятана на сайте.';
+const f3=n=>n.toLocaleString('ru');
+async function budgetText(){
+  const j=await(await api('/api/power')).json(),m=j.reset?Math.max(1,Math.ceil((j.reset-Date.now())/6e4)):0;
+  return`Запас максимума. На сообщения: ${f3(j.chat)} из ${f3(j.half)} токенов, хватит минимум на ${Math.floor(j.chat/Math.floor(j.half/30))}. На картинки и приложения: ${f3(j.make)} из ${f3(j.half)}`+(m?`. Обновится через ${m/60|0} ч ${m%60} мин`:'. Запас на 5 часов');
+}
+// кнопка с меню из трёх уровней; без полного доступа работает только первый
+function picker(id,label,face,key,start,levels,icon){
+  const b=el('button',{id,type:'button',className:'pick'}),menu=el('div',{className:'modes',hidden:true}),left=el('p');
+  b.setAttribute('aria-expanded','false');menu.setAttribute('role','group');menu.setAttribute('aria-label',label);left.setAttribute('role','status');
+  const get=()=>{const p=+mem(key);return!me?.pro?1:levels.some(l=>l[0]===p)?p:start};
+  const show=()=>face(b,levels.find(l=>l[0]===get()));
+  const open=async on=>{menu.hidden=!on;b.setAttribute('aria-expanded',on);if(!on)return b.focus();
+    menu.replaceChildren(...levels.map(([n,t,d])=>{const shut=n>1&&!me.pro,o=el('button',{type:'button',innerHTML:icon?icon(n):'',onclick:()=>{if(shut)return left.textContent=FULL;mem(key,n);show();open(false)}},el('span',{},el('b',{textContent:t+(shut?' · закрыто':'')}),el('small',{textContent:d})));if(shut)o.className='shut';o.setAttribute('aria-pressed',n===get());return o}),left);
+    left.textContent=me.pro?'Считаю остаток…':'';if(me.pro)try{left.textContent=await budgetText()}catch(e){left.textContent=say(e)}};
   b.addEventListener('click',()=>me?open(menu.hidden):login());
   addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!b.contains(e.target))menu.hidden=true});
+  document.querySelector('header').append(b);$('main').append(menu);show();
+  return{get,show};
 }
+const chipPick=PC&&picker('chip','Режим Chip',b=>{b.innerHTML=chip()+'<span>Chip</span>'},'genius-power',25,[[1,'Быстрый','Простые ответы и игры'],[25,'Обычный','Хорошие ответы и приложения'],[50,'Максимум','Самые сильные ответы, красивые игры и сайты']],chip);
+const photoPick=picker('exact','Точность фото',(b,l)=>{b.textContent='Точность: '+l[1].toLowerCase()},'genius-photo',1,[[1,'Низкая','Простые картинки, почти не тратят кредиты'],[25,'Высокая','Чёткие и подробные картинки'],[50,'Максимум','Самые красивые и большие картинки, тратят больше всего']]);
+const strength=kind=>kind==='image'?photoPick.get():chipPick?chipPick.get():me?.pro?25:1;
 
 who();listChats();drawApps();layout();
 let first=false;try{first=sessionStorage.getItem('genius-first')==='1';sessionStorage.removeItem('genius-first');text.value=sessionStorage.getItem('genius-draft')||'';sessionStorage.removeItem('genius-draft');fit()}catch{}

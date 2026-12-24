@@ -10,7 +10,7 @@ async function api(path,body){
   if(!r.ok)throw Object.assign(new Error(j.error||(r.status===429?'Слишком много попыток. Подождите минуту.':'Сервер сейчас не отвечает. Попробуйте ещё раз.')),{status:r.status});
   return j;
 }
-const d={login:'',password:'',color:0,google:undefined,code:ses('genius-code')||''};
+const d={login:'',password:'',color:0,google:undefined};
 const paint=()=>document.documentElement.style.setProperty('--me',COLORS[d.color]);
 const hint=()=>{const p=el('p',{className:'hint'});p.setAttribute('role','status');p.say=(t,c='')=>{p.textContent=t;p.className='hint '+c};return p};
 function field(id,label,props,...more){return[el('label',{htmlFor:id,textContent:label}),el('div',{className:'f'},el('input',{id,required:true,...props}),...more)]}
@@ -18,9 +18,9 @@ const eye=id=>el('button',{type:'button',textContent:'Показать',onclick:
 const link=(textContent,onclick)=>el('button',{type:'button',textContent,onclick});
 const $=i=>document.getElementById(i);
 
-// step от 1 до 4 рисует полоску регистрации, 0 — экран без неё
+// step от 1 до 3 рисует полоску регистрации, 0 — экран без неё
 function screen(step,title,sub,nodes,go,submit,foot=[]){
-  const bar=el('div',{id:'steps'},...[1,2,3,4].map(n=>el('i',{className:n<=step?'on':''})));bar.setAttribute('role','img');bar.setAttribute('aria-label',`Шаг ${step} из 4`);
+  const bar=el('div',{id:'steps'},...[1,2,3].map(n=>el('i',{className:n<=step?'on':''})));bar.setAttribute('role','img');bar.setAttribute('aria-label',`Шаг ${step} из 3`);
   const b=el('button',{className:'go',textContent:go}),f=el('form',{},...nodes,b);
   f.onsubmit=async e=>{e.preventDefault();if(b.disabled)return;b.disabled=true;b.textContent='Секунду…';try{await submit()}finally{b.disabled=false;b.textContent=go}};
   card.replaceChildren(el('div',{className:'step'},...(step?[bar]:[]),el('h1',{textContent:title}),el('p',{className:'sub',textContent:sub}),f,el('div',{className:'foot'},...foot)));
@@ -73,14 +73,10 @@ function password(){
 function look(){
   const face=el('div',{id:'face',textContent:[...d.login][0].toUpperCase()});face.setAttribute('aria-hidden','true');
   const row=el('div',{id:'colors'});row.append(...COLORS.map((c,n)=>{const b=el('button',{type:'button',style:'background:'+c,ariaLabel:'Цвет '+(n+1),onclick:()=>{d.color=n;paint();for(const o of row.children)o.setAttribute('aria-pressed',o===b)}});b.setAttribute('aria-pressed',n===d.color);return b}));
-  screen(3,'Ваш аватар','Выберите цвет, потом его можно поменять в настройках.',[face,row],'Дальше',async()=>code(),[link('Назад',password)]);
-}
-function code(){
-  const h=hint();
-  screen(4,'Код приглашения',d.code?'Код уже подставлен, осталось нажать кнопку.':'Genius пока работает по приглашениям. Код даёт его владелец.',[...field('code','Код',{value:d.code,autocomplete:'off',autocapitalize:'characters',spellcheck:false}),h],'Создать аккаунт',async()=>{
-    d.code=$('code').value;
-    try{const j=await api('/api/register',d);ses('genius-code',null);ses('genius-first','1');save(j);saved(j.recovery)}
-    catch(e){if(e.status===400&&d.google){d.google=undefined;return h.say('Вход через Google устарел. Нажмите ещё раз, создадим без него, а Google привяжете в настройках','no')}if(e.status===409){name();card.querySelector('.hint').textContent=e.message;card.querySelector('.hint').className='hint no'}else h.say(e.message,'no')}},[link('Назад',look)]);
+const h=hint();
+  screen(3,'Ваш аватар','Выберите цвет, потом его можно поменять в настройках.',[face,row,h],'Создать аккаунт',async()=>{
+    try{const j=await api('/api/register',d);ses('genius-first','1');save(j);saved(j.recovery)}
+    catch(e){if(e.status===400&&d.google){d.google=undefined;return h.say('Вход через Google устарел. Нажмите ещё раз, создадим без него, а Google привяжете в настройках','no')}if(e.status===409){name();card.querySelector('.hint').textContent=e.message;card.querySelector('.hint').className='hint no'}else h.say(e.message,'no')}},[link('Назад',password)]);
 }
 function recover(){
   const h=hint(),m=meterField('Новый пароль');

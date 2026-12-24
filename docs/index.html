@@ -32,12 +32,13 @@ form{display:flex;align-items:flex-end;gap:8px;width:100%;max-width:720px;margin
 #apps p{grid-column:1/-1;margin:0;text-align:center;color:#aaa;font-size:15px;text-shadow:0 0 8px #000}
 .pic{display:block;width:min(100%,420px);max-height:44vh;object-fit:contain;object-position:left;border-radius:10px;margin-top:8px;cursor:zoom-in}
 .thumb{display:block;max-width:min(100%,240px);max-height:200px;border-radius:10px;margin:2px 0 6px}
+#exact{padding:0 14px;border:1px solid #555;border-radius:22px;font-size:15px;min-height:40px;background:#000a}#exact:hover{background:#1e1e1e}
 #chip{display:flex;align-items:center;gap:6px}#chip svg{width:36px;height:36px}
-#modes{position:absolute;z-index:2;top:66px;left:16px;width:min(380px,calc(100% - 32px));background:#0d0d0d;border:1px solid #555;border-radius:20px;padding:8px;pointer-events:auto}
-#modes button{display:flex;align-items:center;gap:14px;width:100%;padding:8px;border-radius:14px;text-align:left}
-#modes button:hover{background:#1c1c1c}#modes button[aria-pressed=true]{background:#2b2b2b}
-#modes svg{flex:none;width:58px;height:58px}#modes b,#modes small{display:block}#modes small{font-size:14px;line-height:1.35;color:#bbb}
-#modes p{margin:6px 8px 4px;font-size:14px;color:#bbb}
+.modes{position:absolute;z-index:2;top:66px;left:16px;width:min(380px,calc(100% - 32px));background:#0d0d0d;border:1px solid #555;border-radius:20px;padding:8px;pointer-events:auto}
+.modes button{display:flex;align-items:center;gap:14px;width:100%;padding:8px;border-radius:14px;text-align:left}
+.modes button.shut b,.modes button.shut svg{opacity:.55}.modes button:hover{background:#1c1c1c}.modes button[aria-pressed=true]{background:#2b2b2b}
+.modes svg{flex:none;width:58px;height:58px}.modes b,.modes small{display:block}.modes small{font-size:14px;line-height:1.35;color:#bbb}
+.modes p{margin:6px 8px 4px;font-size:14px;color:#bbb}
 .open{display:block;margin-top:10px;background:#fff;color:#000;border-radius:22px;padding:0 20px}
 .names{display:block;font-size:14px;opacity:.65}
 #tray{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:720px;margin:0 auto;pointer-events:auto}

@@ -28,14 +28,11 @@ const same = (a: string, b: string) => {
   const h = (s: string) => createHmac("sha256", "cmp").update(s).digest();
   return timingSafeEqual(h(a), h(b));
 };
-const norm = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
-export const codeOk = (code: unknown) =>
-  !!process.env.ACCESS_CODE && typeof code === "string" && same(norm(code), norm(process.env.ACCESS_CODE));
 export const creatorOk = (name: unknown) =>
   !!process.env.CREATOR_NAME && typeof name === "string" && same(name.trim(), process.env.CREATOR_NAME);
 
 // Аккаунты: пароль хранится только как scrypt-хеш, вход подтверждает подписанный токен.
-export type User = { id: string; login: string; salt: string; hash: string; about: string; plugins: string[]; color?: number; recovery?: string; google?: string };
+export type User = { id: string; login: string; salt: string; hash: string; about: string; plugins: string[]; color?: number; recovery?: string; google?: string; pro?: boolean };
 export const PLUGINS = ["images", "apps", "device", "search"];
 export const userId = (login: string) => createHash("sha256").update(login.normalize("NFKC").trim().toLowerCase()).digest("hex").slice(0, 32);
 export const hashPassword = (password: string, salt: string) =>
@@ -67,33 +64,50 @@ export async function auth(req: Request) {
 }
 export const LOCKED = () => fail("Войдите в аккаунт.", 401);
 
-// Лимиты общие для всего сайта: скользящее окно, запись с проверкой версии.
-export const LIMITS = { image: { max: 2, ms: 30 * 60_000 }, app: { max: 1, ms: 5 * 60_000 } } as const;
-export type Kind = keyof typeof LIMITS;
-
-async function slots(kind: Kind, change: (list: number[]) => number[] | null) {
-  const s = store(), key = `limit/${kind}`;
-  for (let i = 0; i < 5; i++) {
-    const cur = await s.getWithMetadata(key, { type: "json" });
-    const list = ((cur?.data as number[]) ?? []).filter((t) => Date.now() - t < LIMITS[kind].ms);
+// Лимиты: скользящее окно, запись с проверкой версии. Бесплатные аккаунты делят небольшой дневной запас,
+// поэтому посторонние не могут потратить все кредиты сайта.
+const DAY = 86400_000;
+type Limit = { key: string; max: number; ms: number };
+export type Kind = "image" | "app";
+export type What = Kind | "chat";
+export const isPro = (u: User) => u.pro !== false; // аккаунты до появления бесплатных уже вводили код
+const limits = (what: What, uid: string, pro: boolean): Limit[] => {
+  if (pro) return what === "chat" ? [] : [{ key: what, ...(what === "image" ? { max: 2, ms: 30 * 60_000 } : { max: 1, ms: 5 * 60_000 }) }];
+  const [mine, all] = { chat: [20, 60], image: [2, 4], app: [1, 2] }[what];
+  return [{ key: `free/${what}/${uid}`, max: mine, ms: DAY }, { key: `free-all/${what}`, max: all, ms: DAY }];
+};
+async function slots({ key, ms }: Limit, change: (list: number[]) => number[] | null) {
+  const s = store(), k = `limit/${key}`;
+  for (let i = 0; i < 6; i++) {
+    const cur = await s.getWithMetadata(k, { type: "json" });
+    const list = ((cur?.data as number[]) ?? []).filter((t) => Date.now() - t < ms);
     const next = change(list);
     if (!next) return list;
-    const { modified } = await s.setJSON(key, next, cur ? { onlyIfMatch: cur.etag! } : { onlyIfNew: true });
+    const { modified } = await s.setJSON(k, next, cur ? { onlyIfMatch: cur.etag! } : { onlyIfNew: true });
     if (modified) return null;
   }
   throw new Error("limit busy");
 }
-/** Занимает место. Возвращает 0 или сколько миллисекунд ещё ждать. */
-export async function take(kind: Kind, at: number) {
-  const full = await slots(kind, (l) => (l.length >= LIMITS[kind].max ? null : [...l, at]));
-  return full ? Math.max(1000, full[0] + LIMITS[kind].ms - Date.now()) : 0;
+const free1 = (l: Limit, at: number) => slots(l, (x) => (x.includes(at) ? x.filter((t) => t !== at) : null));
+/** Занимает место во всех лимитах. Возвращает 0 или сколько миллисекунд ещё ждать. */
+async function takeAll(list: Limit[], at: number) {
+  for (const [i, l] of list.entries()) {
+    const full = await slots(l, (x) => (x.length >= l.max ? null : [...x, at]));
+    if (full) {
+      for (const done of list.slice(0, i)) await free1(done, at);
+      return Math.max(1000, Math.min(...full) + l.ms - Date.now());
+    }
+  }
+  return 0;
 }
-export const release = (kind: Kind, at: number) =>
-  slots(kind, (l) => (l.includes(at) ? l.filter((t) => t !== at) : null));
+export const take = (what: What, at: number, uid: string, pro: boolean) => takeAll(limits(what, uid, pro), at);
+export const release = async (what: What, at: number, uid: string, pro: boolean) => { for (const l of limits(what, uid, pro)) await free1(l, at); };
+export const takeSignup = () => takeAll([{ key: "signup", max: 30, ms: DAY }], Date.now());
+export const waitText = (ms: number) => { const m = Math.ceil(ms / 60_000); return m < 60 ? `${m} мин.` : `${Math.floor(m / 60)} ч ${m % 60} мин.`; };
 
 export type Job = {
   id: string; uid: string; kind: Kind; at: number; status: "work" | "done" | "error";
-  prompt: string; power: Power; name?: string; size?: string; icon?: string; error?: string; result?: string;
+  prompt: string; power: Power; pro: boolean; name?: string; size?: string; icon?: string; error?: string; result?: string;
 };
 
 // Режимы Chip: чем выше число, тем сильнее модели и дороже ответы.

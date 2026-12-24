@@ -20,7 +20,7 @@ nav{display:flex;align-items:center;justify-content:center;gap:4px;text-align:ce
 .user{margin-left:auto;background:#fff;color:#000;padding:9px 15px;border-radius:20px 20px 4px 20px;text-shadow:none}
 .bot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;background:#000b;padding:9px 15px 9px 0;border-radius:12px}
 .bot::before{content:"G";font-size:22px;line-height:1.15;font-weight:700}
-.wait span::after{content:"думает…";color:#aaa}
+.wait:not(.crew) span::after{content:"думает…";color:#aaa}
 .err span{color:#ff8a9b}
 form{display:flex;align-items:flex-end;gap:8px;width:100%;max-width:720px;margin:0 auto;background:#0d0d0d;border:1px solid #555;border-radius:28px;padding:5px 5px 5px 20px;pointer-events:auto}
 [hidden]{display:none!important}
@@ -41,6 +41,14 @@ form{display:flex;align-items:flex-end;gap:8px;width:100%;max-width:720px;margin
 .modes button.shut b,.modes button.shut svg{opacity:.55}.modes button:hover{background:#1c1c1c}.modes button[aria-pressed=true]{background:#2b2b2b}
 .modes svg{flex:none;width:58px;height:58px}.modes b,.modes small{display:block}.modes small{font-size:14px;line-height:1.35;color:#bbb}
 .modes p{margin:6px 8px 4px;font-size:14px;color:#bbb}
+#modes{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;width:100%;max-width:720px;margin:0 auto 10px;pointer-events:auto}
+#modes div{display:flex;padding:3px;background:#0d0d0d;border:1px solid #555;border-radius:24px}#modes div button{padding:0 15px;font-size:15px;min-height:38px;border-radius:19px;color:#ccc}#modes div button:hover{color:#fff}#modes div button[aria-pressed=true]{background:#fff;color:#000}
+#modes p{flex-basis:100%;margin:0;font-size:14px;color:#ffb3be;text-shadow:0 0 6px #000}#modes p:empty,.desk #modes{display:none}
+.crew{background:#000d;padding-right:12px}.team{display:flex;flex-wrap:wrap;gap:12px 8px;margin:12px 0 4px;padding:0;list-style:none}.team li{display:grid;justify-items:center;gap:5px;width:78px;font-size:13px;line-height:1.2;color:#aaa;text-align:center}
+.team i{position:relative;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;border:2px solid #555;font:700 17px/1 Arial,sans-serif;color:#aaa}
+.team .work{color:#fff}.team .work i{color:#fff;border-color:#333}.team .work i::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid transparent;border-top-color:#fff;border-right-color:#fff;animation:turn 1s linear infinite}
+.team .done{color:#fff}.team .done i{background:#2fae5b;border-color:#2fae5b;color:#fff}.team .fail i{border-color:#ff8a9b;color:#ff8a9b}
+@keyframes turn{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.team .work i::after{animation:none;border-color:#fff}}
 .open{display:block;margin-top:10px;background:#fff;color:#000;border-radius:22px;padding:0 20px}
 .names{display:block;font-size:14px;opacity:.65}
 #tray{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:720px;margin:0 auto;pointer-events:auto}
@@ -114,6 +122,7 @@ dialog small{display:block;font-size:14px;line-height:1.4;color:#aaa}
 <div id="log" role="log" aria-label="Переписка"></div>
 <section id="apps" aria-label="Рабочий стол"></section>
 <div id="tray"></div>
+<div id="modes"></div>
 <form id="form"><button id="clip" type="button" aria-label="Прикрепить файл"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><input id="file" type="file" multiple hidden>
 <textarea id="text" rows="1" maxlength="4000" placeholder="Спросите Genius" aria-label="Сообщение"></textarea>
 <button id="go" aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>

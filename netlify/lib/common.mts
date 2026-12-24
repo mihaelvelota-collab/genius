@@ -69,16 +69,17 @@ export const LOCKED = () => fail("Войдите в аккаунт.", 401);
 const DAY = 86400_000;
 type Limit = { key: string; max: number; ms: number };
 export type Kind = "image" | "app";
-export type What = Kind | "chat";
+export type What = Kind | "chat" | "crew";
 export const isPro = (u: User) => u.pro !== false; // аккаунты до появления бесплатных уже вводили код
 // full: полный доступ по паролю, day: премиум на день, paid: разовая покупка за поинты, free: бесплатно
 export type Tier = "full" | "day" | "paid" | "free";
-const DAILY: Record<Exclude<Tier, "full">, Record<What, [number, number]>> = { // [одному, всем вместе] за сутки
+const DAILY: Record<Exclude<Tier, "full">, Record<Exclude<What, "crew">, [number, number]>> = { // [одному, всем вместе] за сутки
   free: { chat: [20, 60], image: [2, 4], app: [1, 2] },
   day: { chat: [60, 150], image: [3, 6], app: [2, 4] },
   paid: { chat: [0, 0], image: [5, 8], app: [3, 5] },
 };
 const limits = (what: What, uid: string, tier: Tier): Limit[] => {
+  if (what === "crew") return [{ key: "crew10", max: 3, ms: DAY }]; // большая команда дорогая: 3 раза в сутки на весь сайт
   if (tier === "full") return what === "chat" ? [] : [{ key: what, ...(what === "image" ? { max: 2, ms: 30 * 60_000 } : { max: 1, ms: 5 * 60_000 }) }];
   const [mine, all] = DAILY[tier][what];
   return [{ key: `${tier}/${what}/${uid}`, max: mine, ms: DAY }, { key: `${tier}-all/${what}`, max: all, ms: DAY }];
@@ -114,7 +115,7 @@ export const waitText = (ms: number) => { const m = Math.ceil(ms / 60_000); retu
 
 export type Job = {
   id: string; uid: string; kind: Kind; at: number; status: "work" | "done" | "error";
-  prompt: string; power: Power; tier: Tier; cost: number; name?: string; size?: string; icon?: string; error?: string; result?: string;
+  prompt: string; power: Power; tier: Tier; cost: number; crew?: 4 | 10; name?: string; size?: string; icon?: string; error?: string; result?: string;
 };
 
 // Режимы Chip: чем выше число, тем сильнее модели и дороже ответы.
@@ -161,7 +162,7 @@ export async function short(pot: Pot, need: number) {
 
 // Поинты лежат отдельно от аккаунта и меняются с проверкой версии: одновременные списания не теряются.
 export type Wallet = { points: number; until: number };
-export const PRICES = { photo25: 5, photo50: 10, app: 15, day: 30 };
+export const PRICES = { photo25: 5, photo50: 10, app: 15, crew: 40, day: 30 };
 export const wallet = async (uid: string): Promise<Wallet> => ((await store().get(`points/${uid}`, { type: "json" })) as Wallet | null) ?? { points: 0, until: 0 };
 export async function changeWallet(uid: string, change: (w: Wallet) => Wallet | null): Promise<Wallet | null> {
   const s = store(), key = `points/${uid}`;
@@ -174,6 +175,7 @@ export async function changeWallet(uid: string, change: (w: Wallet) => Wallet | 
   throw new Error("wallet busy");
 }
 export const pay = (uid: string, n: number) => changeWallet(uid, (w) => (w.points >= n ? { ...w, points: w.points - n } : null));
+export type Step = { name: string; state: "wait" | "work" | "done" | "fail" };
 /** Возвращает поинты за неудачную задачу, не больше одного раза. */
 export async function refund(job: Job) {
   if (!job.cost || !(await store().set(`refund/${job.id}`, "1", { onlyIfNew: true })).modified) return;

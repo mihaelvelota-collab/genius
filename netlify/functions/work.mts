@@ -1,5 +1,6 @@
 import type { Config } from "@netlify/functions";
 import OpenAI from "openai";
+import { crew } from "../lib/crew.mts";
 import { auth, budget, ID, type Job, MODES, type Power, power, refund, release, spend, store } from "../lib/common.mts";
 
 const SIZES: Record<string, string> = { square: "1024x1024", landscape: "1536x1024", portrait: "1024x1536" };
@@ -76,7 +77,7 @@ export default async (req: Request) => {
     if (job.kind === "image") job.result = await picture(job.uid, job.prompt, job.size!, mode);
     else {
       const [html, icon] = await Promise.all([
-        code(job, mode),
+        job.crew ? crew(job, mode, APP_RULES, ART) : code(job, mode),
         picture(job.uid, `Иконка приложения «${job.name}»: ${job.icon || job.prompt.slice(0, 500)}. Один крупный выразительный объект, квадрат на весь кадр без рамки и скруглений, без текста, читается в маленьком размере.`, "square", mode, true)
           .catch((e) => (console.error(e), null)),
       ]);
@@ -90,6 +91,7 @@ export default async (req: Request) => {
     job.error = err?.code === "moderation_blocked" || err?.status === 400
       ? "GPT отказался это делать. Попробуйте описать иначе." : "Не получилось создать. Лимит и поинты не потрачены, попробуйте ещё раз.";
     await release(job.kind, job.at, job.uid, job.tier).catch(console.error);
+    if (job.crew === 10) await release("crew", job.at, job.uid, job.tier).catch(console.error);
     await refund(job).catch(console.error);
   }
   await s.setJSON(key, job);

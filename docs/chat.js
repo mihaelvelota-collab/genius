@@ -48,7 +48,7 @@ async function enter(profile,first){
   await Promise.all([loadChats(),loadApps()]);
 }
 
-const pickers=()=>queueMicrotask(()=>{if(chipPick)chipPick.show();photoPick.show();coins()});
+const pickers=()=>queueMicrotask(()=>{if(chipPick)chipPick.show();photoPick.show();coins();modes()});
 /* чаты */
 const title=l=>(l.find(m=>m.role==='user')?.content||'Новый чат').replace(/\s+/g,' ').slice(0,60);
 // содержимое файлов не сохраняется, только имена и маленькие превью последних фото
@@ -125,10 +125,18 @@ function paint(m){
   if(m.img){const i=el('img',{className:'pic',alt:'Картинка от Genius',onload:()=>near&&down()});i.onclick=()=>showImage(m.img);pic(m.img).then(u=>i.src=u,()=>i.replaceWith('Картинка не загрузилась.'));box.append(i)}
   if(m.app)box.append(el('button',{className:'open',type:'button',textContent:'Открыть',onclick:()=>showApp(m.app)}));
   if(m.act){const b=el('button',{className:'open',type:'button',textContent:actName(m.act),onclick:()=>act(m,b)});box.append(b);if(m.act.done)box.append(el('span',{className:'names',textContent:m.act.done}))}
-  const n=el('div',{className:'m '+(m.role==='user'?'user':'bot')+(m.wait||m.job?' wait':'')+(m.err?' err':'')},box);
+  if(m.job?.crew)box.append(team(m));
+  const n=el('div',{className:'m '+(m.role==='user'?'user':'bot')+(m.wait||m.job?' wait':'')+(m.err?' err':'')+(m.job?.crew?' crew':'')},box);
   if(m.node?.isConnected)m.node.replaceWith(n);else log.append(n);
   Object.defineProperty(m,'node',{value:n,configurable:true,writable:true});
   if(near)down();
+}
+// кружки команды: кто ждёт, работает и закончил
+const DOING={План:'придумываю план',Дизайнер:'рисую страницу',Программист:'пишу код',Дизайн:'дизайн',Тексты:'тексты',Графика:'графика',Логика:'логика',Анимация:'анимация',Звук:'звук',Телефон:'вид на телефоне',Сборка:'собираю всё вместе',Проверка:'проверяю и исправляю'};
+function team(m){
+  const s=m.steps||[],now=s.filter(x=>x.state==='work'),min=Math.floor((Date.now()-(m.job.at||Date.now()))/6e4);
+  return el('span',{},el('span',{className:'names',textContent:(min?`Всё ещё работаю, уже ${min} мин: `:'Работаю: ')+(now.length?now.map(x=>DOING[x.name]||x.name).join(', '):s.length?'передаю дальше':'собираю команду')+'…'}),
+    el('ul',{className:'team'},...s.map((x,i)=>el('li',{className:x.state,ariaLabel:`${x.name}: ${{wait:'ждёт',work:'работает',done:'готово',fail:'ошибка'}[x.state]}`},el('i',{textContent:x.state==='done'?'✓':x.state==='fail'?'!':i+1}),x.name))));
 }
 const add=m=>{hist.push(m);paint(m);layout();down();return m};
 function state(b){window.busy=b;go.setAttribute('aria-label',b?'Остановить':'Отправить');go.innerHTML=b?'<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" fill="currentColor"/></svg>':arrow}
@@ -152,7 +160,7 @@ async function ask(q,sent){
   const bot=add({role:'assistant',content:'',wait:true});state(true);save();
   let fail='',tool=null;
   try{
-    const r=await api('/api/chat',{...post({messages,power:strength('chat'),device:DEVICE}),signal:mine.signal}),rd=r.body.getReader(),dec=new TextDecoder();
+    const r=await api('/api/chat',{...post({messages,power:strength('chat'),device:DEVICE,mode:mode()}),signal:mine.signal}),rd=r.body.getReader(),dec=new TextDecoder();
     let buf='';
     for(;;){const{done,value}=await rd.read();if(done)break;
       buf+=dec.decode(value,{stream:true});const rows=buf.split('\n');buf=rows.pop();
@@ -175,8 +183,9 @@ async function ask(q,sent){
 async function start(m,{tool,args}){
   if(tool==='device'){m.act={action:String(args.action),value:String(args.value??'')};m.content||='Нажмите, чтобы выполнить.';return}
   const kind=tool==='create_app'?'app':'image';
+  const crew=kind==='app'&&mode()==='work'?crewSize():undefined;
   if(!m.content)m.content=kind==='app'?`Делаю «${args.name}».`:'Рисую картинку.';
-  try{const r=await api('/api/job',post({kind,...args,power:strength(kind)}));m.job={id:(await r.json()).id,kind,name:args.name};if(!me.pro)refresh();watch(m)}
+  try{const r=await api('/api/job',post({kind,...args,crew,power:strength(kind)}));m.job={id:(await r.json()).id,kind,name:args.name,...(crew?{crew,at:Date.now()}:{})};if(!me.pro)refresh();watch(m)}
   catch(e){m.content=say(e);m.err=true}
 }
 async function watch(m){
@@ -184,7 +193,10 @@ async function watch(m){
   for(let bad=0;hist.includes(m);){
     await new Promise(r=>setTimeout(r,3000));
     let j;try{j=await(await api('/api/job/'+id)).json();bad=0}catch(e){if(++bad<20)continue;j={status:'error',error:say(e)}}
-    if(j.status==='work')continue;
+    if(j.status==='work'){
+      if(m.job.crew){const now=JSON.stringify(j.steps||m.steps)+Math.floor((Date.now()-m.job.at)/6e4);
+        if(now!==m.seen){for(const[k,value]of[['steps',j.steps||m.steps],['seen',now]])Object.defineProperty(m,k,{value,configurable:true,writable:true});paint(m)}}
+      continue}
     if(j.status==='done'){m[kind==='app'?'app':'img']=j.result;m.content=kind==='app'?`«${m.job.name}» готово и стоит на рабочем столе.`:'Готово.';if(kind==='app')loadApps()}
     else{m.content=j.error||'Не получилось создать.';m.err=true}
     break;
@@ -197,7 +209,7 @@ function drawApps(){
     const i=el('i',{textContent:(a.name||'?')[0]});if(a.icon)pic(a.icon).then(u=>{i.style.backgroundImage=`url("${u}")`;i.textContent=''},()=>{});
     return el('button',{type:'button',onclick:()=>showApp(a.id)},i,el('span',{textContent:a.name}));
   }));
-  if(!apps.length)$('apps').append(el('p',{textContent:'Здесь появятся ваши приложения. Напишите, например: «Сделай игру в шахматы».'}));
+  if(!apps.length)$('apps').append(el('p',{textContent:'Здесь появятся ваши приложения. Напишите, например: «Сделай игру в шахматы» в режиме «Праця».'}));
 }
 
 /* управление устройством: каждое действие запускает только нажатие кнопки */
@@ -306,7 +318,7 @@ async function budgetText(){
   return`Запас максимума. На сообщения: ${f3(j.chat)} из ${f3(j.half)} токенов, хватит минимум на ${Math.floor(j.chat/Math.floor(j.half/30))}. На картинки и приложения: ${f3(j.make)} из ${f3(j.half)}`+(m?`. Обновится через ${m/60|0} ч ${m%60} мин`:'. Запас на 5 часов');
 }
 // Уровень доступа: полный 50, премиум на день 25, бесплатный 1. Фото выше уровня можно взять за поинты.
-const PRICE={photo25:5,photo50:10,app:15,day:30},level=()=>!me?1:me.pro?50:me.until>Date.now()?25:1;
+const PRICE={photo25:5,photo50:10,app:15,crew:40,day:30},level=()=>!me?1:me.pro?50:me.until>Date.now()?25:1;
 function picker(id,label,face,key,start,levels,icon,price){
   const b=el('button',{id,type:'button',className:'pick'}),menu=el('div',{className:'modes',hidden:true}),left=el('p');
   b.setAttribute('aria-expanded','false');menu.setAttribute('role','group');menu.setAttribute('aria-label',label);left.setAttribute('role','status');
@@ -326,6 +338,18 @@ const photoPick=picker('exact','Точность фото',(b,l,c)=>{b.textConte
 const better=()=>level()===1&&me?.points>=PRICE.app&&mem('genius-app')==='1';
 const strength=kind=>kind==='image'?photoPick.get():kind==='app'&&better()?25:chipPick?chipPick.get():Math.min(25,level());
 
+/* режимы: переписка или «Праця», где сайты и игры делает команда ИИ */
+const mode=()=>mem('genius-mode')==='work'?'work':'chat';
+const crewSize=()=>mem('genius-crew')==='10'&&(me?.pro||me?.points>=PRICE.crew)?10:4;
+function modes(msg=''){
+  const seg=(label,now,list)=>{const d=el('div',{},...list.map(([id,t,f])=>{const b=el('button',{type:'button',textContent:t,onclick:f});b.setAttribute('aria-pressed',id===now);return b}));d.setAttribute('role','group');d.setAttribute('aria-label',label);return d};
+  const set=m=>()=>{mem('genius-mode',m);modes();text.focus()},work=mode()==='work';
+  const ten=()=>{if(!me)return login();if(!me.pro&&me.points<PRICE.crew)return modes(`Команда из 10 стоит ${PRICE.crew} поинтов за задание, у вас ${me.points}.`);mem('genius-crew','10');modes()};
+  $('modes').replaceChildren(seg('Режим',mode(),[['chat','Обычный',set('chat')],['work','Праця',set('work')]]),
+    ...(work?[seg('Размер команды',crewSize(),[[4,'4 ИИ',()=>{mem('genius-crew',null);modes()}],[10,'10 ИИ'+(me&&!me.pro?` · ★ ${PRICE.crew}`:''),ten]])]:[]),el('p',{role:'status',textContent:msg}));
+  text.placeholder=work?'Что сделать?':'Спросите Genius';
+}
+
 /* поинты */
 const coin=el('button',{id:'coins',type:'button',onclick:()=>points()});document.querySelector('header').append(coin);
 const word=n=>{const a=n%10,b=n%100;return a===1&&b!==11?'поинт':a>1&&a<5&&(b<12||b>14)?'поинта':'поинтов'};
@@ -335,7 +359,7 @@ function points(){
   const day=me.until>Date.now(),note=el('p',{className:'bad'}),line=(a,b)=>el('div',{className:'row'},el('b',{textContent:a}),el('span',{textContent:b}));
   dialog('Поинты',el('p',{className:'big',textContent:`★ ${f3(me.points)}`}),el('small',{textContent:`Поинты выдаёт администратор. Скажите ему своё имя в Genius: ${me.login}`}),
     ...(me.pro?[el('p',{textContent:'У вас полный доступ, поинты тратить не нужно.'})]:[
-      line('Картинка «Высокая»',PRICE.photo25+' поинтов'),line('Картинка «Максимум»',PRICE.photo50+' поинтов'),
+      line('Команда из 10 ИИ',PRICE.crew+' поинтов'),line('Картинка «Высокая»',PRICE.photo25+' поинтов'),line('Картинка «Максимум»',PRICE.photo50+' поинтов'),
       row('Улучшенные игры',`${PRICE.app} поинтов за каждую игру или приложение`,mem('genius-app')==='1',i=>mem('genius-app',i.checked?'1':null)),
       el('div',{className:'row'},el('div',{},el('b',{textContent:'Премиум на день'}),el('small',{textContent:day?'Работает до '+new Date(me.until).toLocaleString('ru',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):'60 сообщений, 3 картинки «Высокая», 2 улучшенные игры'})),
         twice(`${day?'Продлить':'Включить'} · ${PRICE.day}`,`Списать ${PRICE.day}?`,async()=>{me=await(await api('/api/day',post({}))).json();who();points()}))]),note,button('Закрыть',()=>box.close(),'main'));

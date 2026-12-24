@@ -12,6 +12,9 @@ const ABOUT: Record<string, string> = {
   apps: "create_app делает мини-приложение или игру на HTML с названием и иконкой и ставит на рабочий стол внутри Genius (есть лимит, о нём скажет сам сайт).",
   search: "web_search ищет в интернете: используй для новостей, погоды, цен и всего, что могло измениться. Называй источники.",
 };
+const WORK = `Сейчас включён режим «Праця»: ты руководишь командой ИИ, которая делает сайты, игры и приложения.
+Если просят что-то сделать или переделать, вызывай create_app с очень подробным заданием: цель, разделы или правила, тексты, вид, управление. Команда не видит переписку, поэтому впиши в задание всё важное из неё. Уточняй, только если без ответа начать нельзя.`;
+const TALK = `Сейчас включён обычный режим: здесь ты переписываешься и помогаешь, но сайты, игры и приложения не делаешь. Если их просят, скажи переключиться на «Праця» над полем сообщения.`;
 // что умеет приложение на каждом устройстве; само действие выполняется только после нажатия кнопки пользователем
 const DEVICE: Record<string, { name: string; actions: Record<string, string> }> = {
   web: { name: "сайт в браузере", actions: { open_url: "https-адрес" } },
@@ -83,10 +86,11 @@ export default open(async (req) => {
   if (poor) return fail(poor, 429);
 
   const device = Object.hasOwn(DEVICE, body.device) ? body.device : "web";
-  const on = PLUGINS.filter((p) => user.plugins.includes(p) && (pro || p !== "search"));
+  const work = body.mode === "work", talk = body.mode === "chat"; // старые страницы режим не присылают
+  const on = PLUGINS.filter((p) => (p === "apps" ? !talk && (work || user.plugins.includes(p)) : user.plugins.includes(p)) && (pro || p !== "search"));
   const tools = on.map((p) => p === "device" ? tool("device", "Выполнить действие на устройстве пользователя", {
     action: { type: "string", enum: Object.keys(DEVICE[device].actions) }, value: { type: "string" } }) : TOOLS[p]);
-  const instructions = [INSTRUCTIONS, ...on.map((p) => p === "device" ? deviceText(device) : ABOUT[p]),
+  const instructions = [INSTRUCTIONS, ...on.map((p) => p === "device" ? deviceText(device) : ABOUT[p]), work && WORK, talk && TALK,
     `Пользователя зовут ${user.login}.`, user.about && `Что пользователь просил учитывать: ${user.about}`, mode === 50 && RICH].filter(Boolean).join("\n");
 
   try {

@@ -49,7 +49,11 @@ for(const m of FORMS){const k=FIT[m[0]],f=m[2];if(k)m[2]=(...a)=>f(...a).map(x=>
 const P=new Float32Array(N*3),B=5;
 let W,H,energy=0,time=0,last=0,cur=0,prev=0,mix=1,next=9,rx=.5,ry=.4,vx=0,vy=.35,age=0,cyN=.36,drag=null;
 function draw(){
-  g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,W,H);
+  g.globalAlpha=1;
+  // тёмный фон: два цвета медленно идут по кругу
+  const hue=(225+time*5)%360,bg=g.createLinearGradient(0,0,W,H);
+  bg.addColorStop(0,`hsl(${hue} 62% 13%)`);bg.addColorStop(.5,`hsl(${hue+35} 55% 5%)`);bg.addColorStop(1,`hsl(${hue+75} 62% 11%)`);
+  g.fillStyle=bg;g.fillRect(0,0,W,H);
   const e=mix*mix*(3-2*mix),f=FORMS[cur][2],o=FORMS[prev][2],a=cos(ry),b=sin(ry),c=cos(rx),d=sin(rx);
   const S=min(W*.235,H*.2)*(1+energy*.06),net=(FORMS[prev][3]?0:1)*(1-e)+(FORMS[cur][3]?0:1)*e,X=W/2,Y=H*cyN;
   for(let j=0,k=0;j<=NV;j++)for(let i=0;i<=NU;i++,k+=3){

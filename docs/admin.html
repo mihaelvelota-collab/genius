@@ -31,7 +31,7 @@ const el=(t,p={},...k)=>{const n=Object.assign(document.createElement(t),p);n.ap
 let token=null,people=[],timer;try{token=localStorage.getItem('genius-token')}catch{}
 async function api(path,body){
   let r;try{r=await fetch(API+path,{method:body?'POST':'GET',headers:{...(body?{'content-type':'application/json'}:{}),...(token?{authorization:'Bearer '+token}:{})},body:body&&JSON.stringify(body)})}catch{throw new Error('Нет связи. Попробуйте ещё раз.')}
-  const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Object.assign(new Error(j?.error||'Сервер сейчас не отвечает. Попробуйте ещё раз.'),{status:r.status});return j;
+  const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Object.assign(new Error((j?.error==='usage_exceeded'?'Genius отдыхает: месячный запас сервера закончился. Он вернётся, когда запас обновится.':j?.error)||'Сервер сейчас не отвечает. Попробуйте ещё раз.'),{status:r.status});return j;
 }
 const say=t=>{$('say').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('say').textContent='',5000)};
 function gate(t=''){$('app').hidden=true;$('gate').hidden=false;$('bad').textContent=t}

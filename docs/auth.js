@@ -7,7 +7,7 @@ const ses=(k,v)=>{try{return v===undefined?sessionStorage.getItem(k):v===null?se
 async function api(path,body){
   let r;try{r=await fetch(API+path,body&&{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})}catch{throw new Error('Нет связи. Попробуйте ещё раз.')}
   const j=await r.json().catch(()=>({}));
-  if(!r.ok)throw Object.assign(new Error(j.error||(r.status===429?'Слишком много попыток. Подождите минуту.':'Сервер сейчас не отвечает. Попробуйте ещё раз.')),{status:r.status});
+  if(!r.ok)throw Object.assign(new Error((j.error==='usage_exceeded'?'Genius отдыхает: месячный запас сервера закончился. Он вернётся, когда запас обновится.':j.error)||(r.status===429?'Слишком много попыток. Подождите минуту.':'Сервер сейчас не отвечает. Попробуйте ещё раз.')),{status:r.status});
   return j;
 }
 const d={login:'',password:'',color:0,google:undefined};

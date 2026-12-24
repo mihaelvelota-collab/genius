@@ -11,10 +11,12 @@ let token=mem('genius-token');
 const ANDROID=/GeniusApp\/\d/.test(navigator.userAgent),DEVICE=window.geniusDevice?.platform||(ANDROID?'android':'web');
 const down=()=>{log.scrollTop=log.scrollHeight};
 
+// хостинг остановил сайт: кончился месячный запас
+const paused=j=>j.error==='usage_exceeded'?'Genius отдыхает: месячный запас сервера закончился. Он вернётся, когда запас обновится.':j.error;
 async function api(path,opt={}){
   const used=token,r=await fetch(API+path,{...opt,headers:{...opt.headers,...(used?{authorization:'Bearer '+used}:{})}});
   if(r.status===401&&!/login|register|creator/.test(path)){if(used===token&&used)leave();login();throw new Error('Войдите в аккаунт.')}
-  if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||(r.status===429?'Слишком много запросов. Подождите минуту.':'Сервер сейчас не отвечает. Попробуйте ещё раз.'));
+  if(!r.ok)throw new Error(paused(await r.json().catch(()=>({})))||(r.status===429?'Слишком много запросов. Подождите минуту.':'Сервер сейчас не отвечает. Попробуйте ещё раз.'));
   return r;
 }
 const pics={}; // картинки закрыты входом, поэтому загружаются с токеном

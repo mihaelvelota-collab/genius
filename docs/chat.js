@@ -39,7 +39,7 @@ function leave(){token=null;mem('genius-token',null);me=null;chats=[];apps=[];fo
 async function enter(profile,first){
   me=profile;
   let key;try{key=sessionStorage.getItem('genius-key');sessionStorage.removeItem('genius-key')}catch{} // название введено до входа
-  if(key&&!me.pro)try{me=await(await api('/api/creator',post({name:key}))).json()}catch{}
+  if(key)try{me=await(await api('/api/creator',post({name:key}))).json()}catch{}
   who();
   if(first)try{ // переписка, которая хранилась только на этом устройстве
     const old=JSON.parse(mem('sqrt-chat')||'[]').filter(m=>m&&typeof m.content==='string'&&m.content).map(({job,wait,...m})=>m);
@@ -48,7 +48,7 @@ async function enter(profile,first){
   await Promise.all([loadChats(),loadApps()]);
 }
 
-const pickers=()=>queueMicrotask(()=>{if(chipPick)chipPick.show();photoPick.show()});
+const pickers=()=>queueMicrotask(()=>{if(chipPick)chipPick.show();photoPick.show();coins()});
 /* чаты */
 const title=l=>(l.find(m=>m.role==='user')?.content||'Новый чат').replace(/\s+/g,' ').slice(0,60);
 // содержимое файлов не сохраняется, только имена и маленькие превью последних фото
@@ -176,7 +176,7 @@ async function start(m,{tool,args}){
   if(tool==='device'){m.act={action:String(args.action),value:String(args.value??'')};m.content||='Нажмите, чтобы выполнить.';return}
   const kind=tool==='create_app'?'app':'image';
   if(!m.content)m.content=kind==='app'?`Делаю «${args.name}».`:'Рисую картинку.';
-  try{const r=await api('/api/job',post({kind,...args,power:strength(kind)}));m.job={id:(await r.json()).id,kind,name:args.name};watch(m)}
+  try{const r=await api('/api/job',post({kind,...args,power:strength(kind)}));m.job={id:(await r.json()).id,kind,name:args.name};if(!me.pro)refresh();watch(m)}
   catch(e){m.content=say(e);m.err=true}
 }
 async function watch(m){
@@ -189,7 +189,7 @@ async function watch(m){
     else{m.content=j.error||'Не получилось создать.';m.err=true}
     break;
   }
-  delete m.job;delete m.watching;if(hist.includes(m)){paint(m);save()}
+  delete m.job;delete m.watching;if(me&&!me.pro&&m.err)refresh();if(hist.includes(m)){paint(m);save()}
 }
 async function loadApps(){try{apps=await(await api('/api/apps')).json()}catch{return}drawApps()}
 function drawApps(){
@@ -305,23 +305,53 @@ async function budgetText(){
   const j=await(await api('/api/power')).json(),m=j.reset?Math.max(1,Math.ceil((j.reset-Date.now())/6e4)):0;
   return`Запас максимума. На сообщения: ${f3(j.chat)} из ${f3(j.half)} токенов, хватит минимум на ${Math.floor(j.chat/Math.floor(j.half/30))}. На картинки и приложения: ${f3(j.make)} из ${f3(j.half)}`+(m?`. Обновится через ${m/60|0} ч ${m%60} мин`:'. Запас на 5 часов');
 }
-// кнопка с меню из трёх уровней; без полного доступа работает только первый
-function picker(id,label,face,key,start,levels,icon){
+// Уровень доступа: полный 50, премиум на день 25, бесплатный 1. Фото выше уровня можно взять за поинты.
+const PRICE={photo25:5,photo50:10,app:15,day:30},level=()=>!me?1:me.pro?50:me.until>Date.now()?25:1;
+function picker(id,label,face,key,start,levels,icon,price){
   const b=el('button',{id,type:'button',className:'pick'}),menu=el('div',{className:'modes',hidden:true}),left=el('p');
   b.setAttribute('aria-expanded','false');menu.setAttribute('role','group');menu.setAttribute('aria-label',label);left.setAttribute('role','status');
-  const get=()=>{const p=+mem(key);return!me?.pro?1:levels.some(l=>l[0]===p)?p:start};
-  const show=()=>face(b,levels.find(l=>l[0]===get()));
+  const cost=n=>n<=level()?0:price?.[n]||0,shut=n=>n>level()&&(!price||(me?.points||0)<price[n]);
+  const get=()=>{const p=+mem(key)||start;return levels.some(l=>l[0]===p)&&!shut(p)?p:price?1:Math.min(level(),p||1)};
+  const show=()=>face(b,levels.find(l=>l[0]===get()),cost(get()));
   const open=async on=>{menu.hidden=!on;b.setAttribute('aria-expanded',on);if(!on)return b.focus();
-    menu.replaceChildren(...levels.map(([n,t,d])=>{const shut=n>1&&!me.pro,o=el('button',{type:'button',innerHTML:icon?icon(n):'',onclick:()=>{if(shut)return left.textContent=FULL;mem(key,n);show();open(false)}},el('span',{},el('b',{textContent:t+(shut?' · закрыто':'')}),el('small',{textContent:d})));if(shut)o.className='shut';o.setAttribute('aria-pressed',n===get());return o}),left);
-    left.textContent=me.pro?'Считаю остаток…':'';if(me.pro)try{left.textContent=await budgetText()}catch(e){left.textContent=say(e)}};
+    menu.replaceChildren(...levels.map(([n,t,d])=>{const no=shut(n),c=cost(n),o=el('button',{type:'button',innerHTML:icon?icon(n):'',onclick:()=>{if(no)return left.textContent=price?`Нужно ${price[n]} поинтов, у вас ${me.points}. ${FULL}`:FULL;mem(key,n);show();open(false)}},el('span',{},el('b',{textContent:t+(c?` · ${c} поинтов`:no?' · закрыто':'')}),el('small',{textContent:d})));if(no)o.className='shut';o.setAttribute('aria-pressed',n===get());return o}),left);
+    left.textContent=me.pro?'Считаю остаток…':price?`У вас ${me.points} поинтов. Они списываются за каждую картинку, при ошибке возвращаются.`:'';if(me.pro)try{left.textContent=await budgetText()}catch(e){left.textContent=say(e)}};
   b.addEventListener('click',()=>me?open(menu.hidden):login());
   addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!b.contains(e.target))menu.hidden=true});
   document.querySelector('header').append(b);$('main').append(menu);show();
   return{get,show};
 }
 const chipPick=PC&&picker('chip','Режим Chip',b=>{b.innerHTML=chip()+'<span>Chip</span>'},'genius-power',25,[[1,'Быстрый','Простые ответы и игры'],[25,'Обычный','Хорошие ответы и приложения'],[50,'Максимум','Самые сильные ответы, красивые игры и сайты']],chip);
-const photoPick=picker('exact','Точность фото',(b,l)=>{b.textContent='Точность: '+l[1].toLowerCase()},'genius-photo',1,[[1,'Низкая','Простые картинки, почти не тратят кредиты'],[25,'Высокая','Чёткие и подробные картинки'],[50,'Максимум','Самые красивые и большие картинки, тратят больше всего']]);
-const strength=kind=>kind==='image'?photoPick.get():chipPick?chipPick.get():me?.pro?25:1;
+const photoPick=picker('exact','Точность фото',(b,l,c)=>{b.textContent='Точность: '+l[1].toLowerCase()+(c?` · ${c}`:'')},'genius-photo',1,[[1,'Низкая','Простые картинки, почти не тратят кредиты'],[25,'Высокая','Чёткие и подробные картинки'],[50,'Максимум','Самые красивые и большие картинки, тратят больше всего']],null,{25:PRICE.photo25,50:PRICE.photo50});
+const better=()=>level()===1&&me?.points>=PRICE.app&&mem('genius-app')==='1';
+const strength=kind=>kind==='image'?photoPick.get():kind==='app'&&better()?25:chipPick?chipPick.get():Math.min(25,level());
+
+/* поинты */
+const coin=el('button',{id:'coins',type:'button',onclick:()=>points()});document.querySelector('header').append(coin);
+const word=n=>{const a=n%10,b=n%100;return a===1&&b!==11?'поинт':a>1&&a<5&&(b<12||b>14)?'поинта':'поинтов'};
+function coins(){coin.hidden=!me||(me.pro&&!me.points);coin.textContent=me?`★ ${f3(me.points)}`:'';coin.setAttribute('aria-label',me?`${me.points} ${word(me.points)}`:'');$('admin').hidden=!me?.admin}
+const refresh=async()=>{try{me=await(await api('/api/me')).json();who()}catch{}};
+function points(){
+  const day=me.until>Date.now(),note=el('p',{className:'bad'}),line=(a,b)=>el('div',{className:'row'},el('b',{textContent:a}),el('span',{textContent:b}));
+  dialog('Поинты',el('p',{className:'big',textContent:`★ ${f3(me.points)}`}),el('small',{textContent:`Поинты выдаёт администратор. Скажите ему своё имя в Genius: ${me.login}`}),
+    ...(me.pro?[el('p',{textContent:'У вас полный доступ, поинты тратить не нужно.'})]:[
+      line('Картинка «Высокая»',PRICE.photo25+' поинтов'),line('Картинка «Максимум»',PRICE.photo50+' поинтов'),
+      row('Улучшенные игры',`${PRICE.app} поинтов за каждую игру или приложение`,mem('genius-app')==='1',i=>mem('genius-app',i.checked?'1':null)),
+      el('div',{className:'row'},el('div',{},el('b',{textContent:'Премиум на день'}),el('small',{textContent:day?'Работает до '+new Date(me.until).toLocaleString('ru',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):'60 сообщений, 3 картинки «Высокая», 2 улучшенные игры'})),
+        twice(`${day?'Продлить':'Включить'} · ${PRICE.day}`,`Списать ${PRICE.day}?`,async()=>{me=await(await api('/api/day',post({}))).json();who();points()}))]),note,button('Закрыть',()=>box.close(),'main'));
+}
+async function admin(){
+  const name=el('input',{id:'who',autocomplete:'off',autocapitalize:'none',spellcheck:false,maxLength:24}),sum=el('input',{id:'sum',type:'number',min:1,max:1000,value:50,inputMode:'numeric'}),note=el('p',{className:'hintline'}),log=el('div');
+  note.setAttribute('role','status');
+  const found=async()=>{const v=name.value.trim();if(!v)return note.textContent='Введите имя.',null;const u=await(await api('/api/admin?login='+encodeURIComponent(v))).json();note.textContent=`${u.login}: ${f3(u.points)} ${word(u.points)}${u.full?', полный доступ':u.until>Date.now()?', премиум на день':''}`;return u};
+  const give=sign=>async e=>{const b=e.target;b.disabled=true;try{const j=await(await api('/api/admin',post({login:name.value.trim(),amount:sign*Math.round(+sum.value)}))).json();
+    note.textContent=j.amount?`Готово: ${j.login} ${j.amount>0?'получил(а)':'потерял(а)'} ${f3(Math.abs(j.amount))}, теперь ${f3(j.points)}`:'Забирать нечего, там 0.';await history();if(j.login===me.login)refresh()}catch(x){note.textContent=say(x)}b.disabled=false};
+  const history=async()=>{const l=await(await api('/api/admin')).json();log.replaceChildren(...l.slice(0,30).map(x=>el('div',{className:'row'},el('div',{},el('b',{textContent:x.login}),el('small',{textContent:new Date(x.at).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})})),el('span',{textContent:(x.amount>0?'+':'−')+f3(Math.abs(x.amount))}))));if(!l.length)log.append(el('small',{textContent:'Пока никому не выдавали.'}))};
+  dialog('Администрация',el('label',{htmlFor:'who',textContent:'Имя в Genius'}),name,el('label',{htmlFor:'sum',textContent:'Сколько поинтов'}),sum,
+    el('div',{className:'acts'},button('Выдать',give(1),'main'),button('Забрать',give(-1)),button('Проверить',async()=>{try{await found()}catch(x){note.textContent=say(x)}})),note,el('h3',{textContent:'История'}),log,button('Закрыть',()=>box.close()));
+  history().catch(x=>{log.textContent=say(x)});
+}
+$('admin').addEventListener('click',()=>{root.classList.remove('menu');admin()});
 
 who();listChats();drawApps();layout();
 let first=false;try{first=sessionStorage.getItem('genius-first')==='1';sessionStorage.removeItem('genius-first');text.value=sessionStorage.getItem('genius-draft')||'';sessionStorage.removeItem('genius-draft');fit()}catch{}

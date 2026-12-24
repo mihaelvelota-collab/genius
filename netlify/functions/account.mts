@@ -1,9 +1,9 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Config } from "@netlify/functions";
-import { auth, creatorOk, fail, getUser, hashPassword, isPro, LOCKED, open, passwordOk, PLUGINS, store, takeSignup, token, type User, userId } from "../lib/common.mts";
+import { adminKeyOk, auth, changeWallet, creatorOk, fail, getUser, hashPassword, isAdmin, isPro, LOCKED, open, passwordOk, PLUGINS, PRICES, store, takeSignup, token, type User, userId, wallet } from "../lib/common.mts";
 import { googleId } from "../lib/google.mts";
 
-const profile = (u: User) => ({ login: u.login, about: u.about, plugins: u.plugins, color: u.color ?? 0, google: !!u.google, pro: isPro(u) });
+const profile = async (u: User) => ({ login: u.login, about: u.about, plugins: u.plugins, color: u.color ?? 0, google: !!u.google, pro: isPro(u), admin: await isAdmin(u.id), ...(await wallet(u.id)) });
 // чей это Google: ссылка хранится отдельно и считается, только если аккаунт её подтверждает
 async function byGoogle(g: string) {
   const id = await store().get(`google/${g}`, { type: "text" }), u = id ? await getUser(id) : null;
@@ -44,10 +44,12 @@ export default open(async (req) => {
       for (const { key } of (await s.list({ prefix: `u/${u.id}/` })).blobs) await s.delete(key);
       if (u.google) await s.delete(`google/${u.google}`);
       if ((await s.get("owner", { type: "text" })) === u.id) await s.delete("owner");
+      if (await isAdmin(u.id)) await s.delete("admin");
+      await s.delete(`points/${u.id}`);
       await s.delete(`user/${u.id}`);
       return Response.json({ ok: true });
     }
-    return Response.json(profile(u), { headers: { "cache-control": "no-store" } });
+    return Response.json(await profile(u), { headers: { "cache-control": "no-store" } });
   }
   if (what === "name") {
     const login = (new URL(req.url).searchParams.get("login") ?? "").normalize("NFKC").trim();
@@ -66,7 +68,7 @@ export default open(async (req) => {
     if (u.google && u.google !== g) await s.delete(`google/${u.google}`);
     u.google = g;
     await s.setJSON(`user/${u.id}`, u);
-    return Response.json(profile(u));
+    return Response.json(await profile(u));
   }
   if (req.method !== "POST") return fail("Не найдено.", 404);
 
@@ -77,7 +79,15 @@ export default open(async (req) => {
   }
   if (what === "google") {
     const u = g && (await byGoogle(g));
-    return Response.json(u ? { token: await token(u), ...profile(u) } : { unknown: true }, { headers: { "cache-control": "no-store" } });
+    return Response.json(u ? { token: await token(u), ...(await profile(u)) } : { unknown: true }, { headers: { "cache-control": "no-store" } });
+  }
+
+  if (what === "day") { // премиум на сутки за поинты
+    const u = await auth(req);
+    if (!u) return LOCKED();
+    if (isPro(u)) return fail("У вас уже полный доступ.", 400);
+    const w = await changeWallet(u.id, (w) => (w.points < PRICES.day ? null : { points: w.points - PRICES.day, until: Math.max(w.until, Date.now()) + 86400_000 }));
+    return w ? Response.json(await profile(u)) : fail(`Не хватает поинтов: нужно ${PRICES.day}.`, 402);
   }
 
   if (what === "recovery") { // новый код восстановления из настроек
@@ -90,10 +100,17 @@ export default open(async (req) => {
 
   if (what === "creator") {
     if (await tooMany("creator", 15, false)) return fail(WAIT, 429);
+    if (adminKeyOk(b?.name)) { // ключ администратора срабатывает один раз
+      const u = await auth(req);
+      if (!u) return Response.json({ login: null });
+      if (!(await s.set("admin", u.id, { onlyIfNew: true })).modified && !(await isAdmin(u.id))) return fail("Администратор уже есть.", 409);
+      if (!isPro(u)) { u.pro = true; await s.setJSON(`user/${u.id}`, u); }
+      return Response.json(await profile(u));
+    }
     if (!creatorOk(b?.name)) { await tooMany("creator", 15, true); return fail("Такого творца нет.", 401); }
     const u = await auth(req); // вошедшему сразу открываем полный доступ, остальным после входа
     if (u && !isPro(u)) { u.pro = true; await s.setJSON(`user/${u.id}`, u); }
-    return Response.json(u ? profile(u) : { login: null });
+    return Response.json(u ? await profile(u) : { login: null });
   }
 
   const linked = what === "recover" && g ? await byGoogle(g) : null;
@@ -112,7 +129,7 @@ export default open(async (req) => {
     if (!(await s.setJSON(`user/${id}`, u, { onlyIfNew: true })).modified) return fail("Такое имя уже занято.", 409);
     if (g) await s.set(`google/${g}`, id);
     await s.set("owner", id, { onlyIfNew: true });
-    return Response.json({ token: await token(u), recovery, ...profile(u) });
+    return Response.json({ token: await token(u), recovery, ...(await profile(u)) });
   }
 
   if (what === "recover") {
@@ -122,15 +139,15 @@ export default open(async (req) => {
     const recovery = newRecovery();
     u.salt = randomBytes(16).toString("hex"); u.hash = await hashPassword(password, u.salt); u.recovery = recoveryHash(recovery);
     await s.setJSON(`user/${id}`, u);
-    return Response.json({ token: await token(u), recovery, ...profile(u) });
+    return Response.json({ token: await token(u), recovery, ...(await profile(u)) });
   }
 
   if (await tooMany(id, 10, false)) return fail(WAIT, 429);
   const u = await getUser(id);
   if (!(await passwordOk(u, password))) { await tooMany(id, 10, true); return fail("Имя или пароль не подходят.", 401); }
-  return Response.json({ token: await token(u!), ...profile(u!) });
+  return Response.json({ token: await token(u!), ...(await profile(u!)) });
 });
 export const config: Config = {
-  path: ["/api/login", "/api/register", "/api/creator", "/api/me", "/api/name", "/api/recover", "/api/google", "/api/recovery"], method: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  path: ["/api/login", "/api/register", "/api/creator", "/api/me", "/api/name", "/api/recover", "/api/day", "/api/google", "/api/recovery"], method: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   rateLimit: { action: "rate_limit", aggregateBy: ["ip", "domain"], windowSize: 60, windowLimit: 60 },
 };

@@ -25,7 +25,7 @@ $('f').addEventListener('submit',async e=>{
     const r=await fetch(API+'/api/creator',{method:'POST',headers:{'content-type':'application/json',...(token()?{authorization:'Bearer '+token()}:{})},body:JSON.stringify({name:$('name').value})}),j=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(j.error||'Сервер сейчас не отвечает. Попробуйте ещё раз.');
     const on=!!j.login;if(!on)try{sessionStorage.setItem('genius-key',$('name').value)}catch{}
-    $('t').textContent=on?'Полный доступ открыт':'Верно!';$('d').textContent=on?j.login+', теперь работают все режимы Chip и максимальная точность фото.':'Теперь войдите или создайте аккаунт, и он сразу получит полный доступ.';
+    $('t').textContent=on?'Полный доступ открыт':'Верно!';$('d').textContent=on?j.login+(j.admin?', вы администратор. Слева в меню появилась «Администрация».':', теперь работают все режимы Chip и максимальная точность фото.'):'Теперь войдите или создайте аккаунт, и он сразу получит полный доступ.';
     $('next').textContent=on?'Открыть Genius':'Продолжить';$('next').href=on?'./':'auth.html';$('ok').hidden=false;
   }catch(e){$('f').hidden=false;$('bad').textContent=e instanceof TypeError?'Нет связи. Попробуйте ещё раз.':e.message;$('name').focus()}
   $('wait').hidden=true;

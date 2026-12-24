@@ -71,10 +71,17 @@ type Limit = { key: string; max: number; ms: number };
 export type Kind = "image" | "app";
 export type What = Kind | "chat";
 export const isPro = (u: User) => u.pro !== false; // аккаунты до появления бесплатных уже вводили код
-const limits = (what: What, uid: string, pro: boolean): Limit[] => {
-  if (pro) return what === "chat" ? [] : [{ key: what, ...(what === "image" ? { max: 2, ms: 30 * 60_000 } : { max: 1, ms: 5 * 60_000 }) }];
-  const [mine, all] = { chat: [20, 60], image: [2, 4], app: [1, 2] }[what];
-  return [{ key: `free/${what}/${uid}`, max: mine, ms: DAY }, { key: `free-all/${what}`, max: all, ms: DAY }];
+// full: полный доступ по паролю, day: премиум на день, paid: разовая покупка за поинты, free: бесплатно
+export type Tier = "full" | "day" | "paid" | "free";
+const DAILY: Record<Exclude<Tier, "full">, Record<What, [number, number]>> = { // [одному, всем вместе] за сутки
+  free: { chat: [20, 60], image: [2, 4], app: [1, 2] },
+  day: { chat: [60, 150], image: [3, 6], app: [2, 4] },
+  paid: { chat: [0, 0], image: [5, 8], app: [3, 5] },
+};
+const limits = (what: What, uid: string, tier: Tier): Limit[] => {
+  if (tier === "full") return what === "chat" ? [] : [{ key: what, ...(what === "image" ? { max: 2, ms: 30 * 60_000 } : { max: 1, ms: 5 * 60_000 }) }];
+  const [mine, all] = DAILY[tier][what];
+  return [{ key: `${tier}/${what}/${uid}`, max: mine, ms: DAY }, { key: `${tier}-all/${what}`, max: all, ms: DAY }];
 };
 async function slots({ key, ms }: Limit, change: (list: number[]) => number[] | null) {
   const s = store(), k = `limit/${key}`;
@@ -100,14 +107,14 @@ async function takeAll(list: Limit[], at: number) {
   }
   return 0;
 }
-export const take = (what: What, at: number, uid: string, pro: boolean) => takeAll(limits(what, uid, pro), at);
-export const release = async (what: What, at: number, uid: string, pro: boolean) => { for (const l of limits(what, uid, pro)) await free1(l, at); };
+export const take = (what: What, at: number, uid: string, tier: Tier) => takeAll(limits(what, uid, tier), at);
+export const release = async (what: What, at: number, uid: string, tier: Tier) => { for (const l of limits(what, uid, tier)) await free1(l, at); };
 export const takeSignup = () => takeAll([{ key: "signup", max: 30, ms: DAY }], Date.now());
 export const waitText = (ms: number) => { const m = Math.ceil(ms / 60_000); return m < 60 ? `${m} мин.` : `${Math.floor(m / 60)} ч ${m % 60} мин.`; };
 
 export type Job = {
   id: string; uid: string; kind: Kind; at: number; status: "work" | "done" | "error";
-  prompt: string; power: Power; pro: boolean; name?: string; size?: string; icon?: string; error?: string; result?: string;
+  prompt: string; power: Power; tier: Tier; cost: number; name?: string; size?: string; icon?: string; error?: string; result?: string;
 };
 
 // Режимы Chip: чем выше число, тем сильнее модели и дороже ответы.
@@ -151,3 +158,27 @@ export async function short(pot: Pot, need: number) {
   const min = b.reset ? Math.max(1, Math.ceil((b.reset - Date.now()) / 60_000)) : 0;
   return `В режиме 50 на ${pot === "chat" ? "сообщения" : "картинки и приложения"} осталось ${b[pot].toLocaleString("ru")} токенов, этого не хватит. Запас обновится через ${Math.floor(min / 60)} ч ${min % 60} мин. ${pot === "make" ? "Переписываться можно дальше, а создавать пока в режиме 25." : "Пока можно выбрать режим 25."}`;
 }
+
+// Поинты лежат отдельно от аккаунта и меняются с проверкой версии: одновременные списания не теряются.
+export type Wallet = { points: number; until: number };
+export const PRICES = { photo25: 5, photo50: 10, app: 15, day: 30 };
+export const wallet = async (uid: string): Promise<Wallet> => ((await store().get(`points/${uid}`, { type: "json" })) as Wallet | null) ?? { points: 0, until: 0 };
+export async function changeWallet(uid: string, change: (w: Wallet) => Wallet | null): Promise<Wallet | null> {
+  const s = store(), key = `points/${uid}`;
+  for (let i = 0; i < 8; i++) {
+    const cur = await s.getWithMetadata(key, { type: "json" });
+    const next = change((cur?.data as Wallet) ?? { points: 0, until: 0 });
+    if (!next) return null;
+    if ((await s.setJSON(key, next, cur ? { onlyIfMatch: cur.etag! } : { onlyIfNew: true })).modified) return next;
+  }
+  throw new Error("wallet busy");
+}
+export const pay = (uid: string, n: number) => changeWallet(uid, (w) => (w.points >= n ? { ...w, points: w.points - n } : null));
+/** Возвращает поинты за неудачную задачу, не больше одного раза. */
+export async function refund(job: Job) {
+  if (!job.cost || !(await store().set(`refund/${job.id}`, "1", { onlyIfNew: true })).modified) return;
+  await changeWallet(job.uid, (w) => ({ ...w, points: w.points + job.cost }));
+}
+export const tierOf = async (u: User): Promise<"full" | "day" | "free"> => (isPro(u) ? "full" : (await wallet(u.id)).until > Date.now() ? "day" : "free");
+export const isAdmin = async (uid: string) => (await store().get("admin", { type: "text" })) === uid;
+export const adminKeyOk = (k: unknown) => !!process.env.ADMIN_KEY && typeof k === "string" && same(k.trim().toUpperCase(), process.env.ADMIN_KEY);

@@ -1,6 +1,6 @@
 import type { Config } from "@netlify/functions";
 import OpenAI from "openai";
-import { auth, budget, ID, type Job, MODES, type Power, power, release, spend, store } from "../lib/common.mts";
+import { auth, budget, ID, type Job, MODES, type Power, power, refund, release, spend, store } from "../lib/common.mts";
 
 const SIZES: Record<string, string> = { square: "1024x1024", landscape: "1536x1024", portrait: "1024x1536" };
 const BIG: Record<string, string> = { square: "2048x2048", landscape: "2048x1152", portrait: "1152x2048" };
@@ -88,8 +88,9 @@ export default async (req: Request) => {
     console.error(err);
     job.status = "error";
     job.error = err?.code === "moderation_blocked" || err?.status === 400
-      ? "GPT отказался это делать. Попробуйте описать иначе." : "Не получилось создать. Лимит не потрачен, попробуйте ещё раз.";
-    await release(job.kind, job.at, job.uid, job.pro).catch(console.error);
+      ? "GPT отказался это делать. Попробуйте описать иначе." : "Не получилось создать. Лимит и поинты не потрачены, попробуйте ещё раз.";
+    await release(job.kind, job.at, job.uid, job.tier).catch(console.error);
+    await refund(job).catch(console.error);
   }
   await s.setJSON(key, job);
 };
